@@ -1200,7 +1200,7 @@
   "quotaring.left": "剩餘 {0:0.#}%",
   "quotaring.reset_due": "待重設",
   "quotaring.used": "已用 {0:0.#}%",
-  "quotaring.w": "{0}周",
+  "quotaring.w": "{0}週",
   "quotastrip.quotas": "配額 ",
   "scriptprovider.a_refresh_can_make_at_most": "一次重新整理最多請求 16 次。",
   "scriptprovider.a_request_header_is_not_valid": "請求頭無效。",
