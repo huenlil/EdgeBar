@@ -1,0 +1,133 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\EdgeBar.Core\EdgeBar.Core.csproj" />
+    <ProjectReference Include="..\EdgeBar.Protocol\EdgeBar.Protocol.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Vortice.Direct2D1" Version="3.6.2" />
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <PackageReference Include="System.IO.Ports" Version="10.0.0" />
+    <PackageReference Include="System.Management" Version="10.0.0" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
+    <Resource Include="Assets\Fonts\*.ttf" />
+    <EmbeddedResource Include="Assets\Mail\*.png" LogicalName="EdgeBar.Mail.%(Filename)%(Extension)" Condition="'$(EnableMail)' == 'true'" />
+    <EmbeddedResource Include="Assets\Agents\*.png" LogicalName="EdgeBar.Agents.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\MusicPlayers\*.png" LogicalName="EdgeBar.MusicPlayers.%(Filename)%(Extension)" />
+    <!-- Trial (#559): the picker's emoji as PNG, made by scripts/emoji-png/export.mjs. -->
+    <EmbeddedResource Include="Assets\EmojiPng.bin" LogicalName="EdgeBar.EmojiPng.bin" Condition="'$(EnableClipboard)' == 'true'" />
+    <Content Include="ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>EdgeBar</AssemblyName>
+    <Product>EdgeBar</Product>
+    <AssemblyTitle>EdgeBar</AssemblyTitle>
+    <StartupObject>EdgeBar.Program</StartupObject>
+    <!-- 22621 brings FocusSessionManager; every call to an API newer than 19041 checks the Windows version first. -->
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\EdgeBar.ico</ApplicationIcon>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <!-- A panel that mostly sits idle: no background collection thread, and a collector that compacts and returns memory rather
+         than keeping room to grow into (see App.Memory.cs). -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- The app translates itself (Loc.T); the other satellite folders only hold the framework's own message strings. -->
+    <SatelliteResourceLanguages>en;zh-Hans;zh-Hant</SatelliteResourceLanguages>
+    <EnableClipboard Condition="'$(EnableClipboard)' == ''">false</EnableClipboard>
+    <EnableMail Condition="'$(EnableMail)' == ''">false</EnableMail>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(EnableClipboard)' == 'true'">
+    <DefineConstants>$(DefineConstants);ENABLE_CLIPBOARD</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(EnableMail)' == 'true'">
+    <DefineConstants>$(DefineConstants);ENABLE_MAIL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EnableClipboard)' != 'true'">
+    <Compile Remove="ClipboardNotices.cs" />
+    <Compile Remove="DroppedFiles.cs" />
+    <Compile Remove="MainWindow.DropHelper.cs" />
+    <Compile Remove="MainWindow.Shelf.cs" />
+    <Compile Remove="MainWindow.ShelfArrange.cs" />
+    <Compile Remove="MainWindow.ShelfDetail.cs" />
+    <Compile Remove="MainWindow.ShelfPicker.cs" />
+    <Compile Remove="MainWindow.ShelfSelect.cs" />
+    <Compile Remove="MainWindow.ShelfShare.cs" />
+    <Compile Remove="MainWindow.ShelfViews.cs" />
+    <Compile Remove="PickerSheet.cs" />
+    <Compile Remove="SettingsShelf.cs" />
+    <Compile Remove="SettingsShelfLayout.cs" />
+    <Compile Remove="SettingsShelfRules.cs" />
+    <Compile Remove="ShelfArrangementPreview.cs" />
+    <Compile Remove="ShelfFiles.cs" />
+    <Compile Remove="ShelfRowList.cs" />
+    <Compile Remove="ShelfService.cs" />
+    <Compile Remove="ShelfViewPreview.cs" />
+    <Compile Remove="DirectText\EmojiPictures.cs" />
+    <Compile Remove="DirectText\PickerGlyphs.cs" />
+    <Compile Remove="Native\ClipboardWatch.cs" />
+    <Compile Remove="Native\DropHelper.cs" />
+    <Compile Remove="Native\FileDropTarget.cs" />
+    <Compile Remove="Native\PasteHelper.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EnableClipboard)' == 'true'">
+    <Compile Remove="ClipboardDisabledStubs.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EnableMail)' != 'true'">
+    <Compile Remove="MailCenter.cs" />
+    <Compile Remove="SettingsMail.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EnableMail)' == 'true'">
+    <Compile Remove="MailDisabledStubs.cs" />
+  </ItemGroup>
+  <!-- ConserveMemory=9 + Gen0MaxBudget=1MB: keeps the managed heap compact and aggressively returns committed segments
+       to Windows so Task Manager working set stays low even during continuous collapsed animations. -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="1048576" />
+    <!-- A pool thread with nothing to do goes to sleep at once rather than spinning for more work first: the pool's work here is
+         small and scattered (timers, awaits), and each wake spun for nothing. -->
+    <RuntimeHostConfigurationOption Include="System.Threading.ThreadPool.UnfairSemaphoreSpinLimit" Value="0" />
+  </ItemGroup>
+
+  <!-- A test build for one report passes -p:PlannerTrace=true: PlannerTrace then writes planner-trace.log. Without it (every release)
+       its calls are not compiled in. -->
+  <PropertyGroup Condition="'$(PlannerTrace)' == 'true'">
+    <DefineConstants>$(DefineConstants);PLANNER_TRACE</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MemBench)' == 'true'">
+    <DefineConstants>$(DefineConstants);MEM_BENCH</DefineConstants>
+  </PropertyGroup>
+
+  <Import Project="ReleaseVersion.targets" />
+
+  <!-- The release build publishes the sensor service first and passes its SHA-256 here: the copy downloaded when the user turns
+       enhanced sensors on must match it (Native.SensorSetup). A build without it uses EdgeBar.Sensors.exe beside EdgeBar.exe. -->
+  <ItemGroup Condition="'$(SensorsSha256)' != ''">
+    <AssemblyMetadata Include="SensorsSha256" Value="$(SensorsSha256)" />
+  </ItemGroup>
+
+  <!-- Published builds ship precompiled code and run it as compiled. With tiered compilation the runtime
+       recompiles hot methods in the background minutes after launch, which showed as CPU bursts when a
+       player or the expanded panel was first used. The framework keeps its own precompiled images
+       (no composite image), and the 24 MB Windows projection stays IL: only a few of its methods are used. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+    <TieredCompilation>false</TieredCompilation>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+  </ItemGroup>
+
+</Project>

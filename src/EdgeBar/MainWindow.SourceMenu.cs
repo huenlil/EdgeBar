@@ -1,0 +1,168 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Threading;
+using EdgeBar.Core;
+using EdgeBar.Native;
+
+namespace EdgeBar;
+
+public partial class MainWindow
+{
+    private PromptTimer _sourceMenuWatch = null!;
+    private PointerPressObserver? _sourceMenuPress;
+    private DateTimeOffset? _sourceMenuOutsideAt;
+    private Rect _sourceMenuBounds = Rect.Empty;
+    private ContextMenu? _toolbarMenu;
+    private Button? _toolbarMenuAnchor;
+    internal bool ToolbarMenuOpen => _toolbarMenu is { IsOpen: true };
+
+    private void ResizeSourceMenu(Button anchor, ContextMenu menu)
+    {
+        if (menu.Tag is "weather")
+        {
+            double below = anchor.TranslatePoint(new Point(0, anchor.ActualHeight), ExpandedContent).Y;
+            menu.MaxHeight = Math.Max(60, ContentCanvas.Height - below - menu.VerticalOffset - 8);
+            menu.HorizontalOffset = 0;
+            return;
+        }
+        var compact = MusicSizes.For(PanelSize.Compact);
+        var standard = MusicSizes.For(PanelSize.Standard);
+        var spacious = MusicSizes.For(PanelSize.Spacious);
+        static double Step(double value, double small, double middle, double large) => Math.Clamp(
+            value <= middle ? (middle > small ? (value - small) / (middle - small) : 1) : 1 + (value - middle) / (large - middle), 0, 3);
+        double widthStep = Step(ContentCanvas.Width, compact.Width, standard.Width, spacious.Width);
+        double heightStep = Step(ContentCanvas.Height, compact.Height, standard.Height, spacious.Height);
+        double density = Math.Min(widthStep, heightStep), font = 10.5 + density, gap = 3 + 1.5 * density;
+        double maxWidth = Math.Min(172 + 28 * Math.Min(1, widthStep) + 32 * Math.Max(0, widthStep - 1), Math.Max(120, ContentCanvas.Width - 40));
+        menu.Padding = new Thickness(2 + Math.Min(1, density));
+        double anchorBottom = anchor.TranslatePoint(new Point(0, anchor.ActualHeight), ExpandedContent).Y;
+        menu.MaxHeight = Math.Clamp(ContentCanvas.Height - anchorBottom - menu.VerticalOffset - 8, 18 + 2 * density + 2 * menu.Padding.Top + 2, 400);
+        foreach (var separator in menu.Items.OfType<Separator>())
+            separator.Margin = new Thickness(4 + density, 2 + density, 6 + density, 2 + density);
+        foreach (var item in menu.Items.OfType<MenuItem>())
+        {
+            item.Height = 18 + 2 * density; item.Padding = new Thickness(4 + density, 0, 6 + density, 0);
+            if (item.Header is TextBlock action) { action.FontSize = font; continue; }
+            var row = (Grid)item.Header;
+            var source = (TextBlock)row.Children[0]; var title = (MusicMarquee)row.Children[1]; var status = (TextBlock)row.Children[2];
+            source.FontSize = font; source.MaxWidth = font * 8; source.Margin = new Thickness(0, 0, gap, 0);
+            title.FontSize = font - .5; title.Height = item.Height; title.Margin = new Thickness(0, 0, gap * 2, 0); status.FontSize = font - 1.5;
+        }
+        menu.Width = maxWidth;
+        menu.HorizontalOffset = SystemParameters.MenuDropAlignment ? 0 : anchor.ActualWidth - menu.Width;
+    }
+
+    private void TickSourceMenu()
+    {
+        var now = DateTimeOffset.UtcNow;
+        CheckSourceMenuPointer(WindowsHost.Cursor(), now: now);
+        UpdateSourceMenuTitles(TextScrolls);
+    }
+    private void UpdateSourceMenuTitles(bool scrolls)
+    {
+        if (_toolbarMenu is not { IsOpen: true } menu) return;
+        foreach (var item in menu.Items.OfType<MenuItem>())
+            if (item.Header is Grid row && row.Children[1] is MusicMarquee title) title.SetScrolling(scrolls);
+    }
+
+    private void ShowToolbarMenu(Button anchor, ContextMenu menu)
+    {
+        if (_toolbarMenu is { IsOpen: true } previous && !ReferenceEquals(previous, menu))
+        {
+            _toolbarMenu = null; _toolbarMenuAnchor = null; previous.IsOpen = false;
+        }
+        WatchMenu(anchor, menu);
+        _toolbarMenu = menu; _toolbarMenuAnchor = anchor;
+        anchor.ContextMenu = menu; menu.PlacementTarget = anchor; menu.Placement = PlacementMode.Bottom;
+        UI.Scale(menu, _scale); menu.VerticalOffset = 6; ResizeSourceMenu(anchor, menu); menu.IsOpen = true;
+    }
+
+    private void WatchMenu(Button anchor, ContextMenu menu)
+    {
+        PopupMotion.Attach(menu, () => menu.Template?.FindName("Chrome", menu) as UIElement);
+        SizeChangedEventHandler resized = (_, _) => { if (menu.IsOpen && ReferenceEquals(_toolbarMenuAnchor, anchor)) ResizeSourceMenu(anchor, menu); };
+        menu.Opened += (_, _) =>
+        {
+            if (!ReferenceEquals(_toolbarMenu, menu)) { menu.IsOpen = false; return; }
+            _hover.Stop(); _leave.Stop(); _sourceMenuOutsideAt = null;
+            UpdateSourceMenuTitles(TextScrolls);
+            ContentCanvas.SizeChanged += resized;
+            menu.UpdateLayout(); _sourceMenuBounds = ScreenBounds(menu);
+            _sourceMenuPress?.Dispose();
+            _sourceMenuPress = new PointerPressObserver(Dispatcher, point =>
+            {
+                if (!_app.Exiting && ReferenceEquals(_toolbarMenu, menu)) CheckSourceMenuPointer(point, pressed: true);
+            });
+            _sourceMenuWatch.Start();
+        };
+        menu.AddHandler(Mouse.PreviewMouseDownOutsideCapturedElementEvent, new MouseButtonEventHandler((_, _) =>
+            CheckSourceMenuPointer(WindowsHost.Cursor(), pressed: true)), true);
+        menu.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape) { CloseSourceMenu(); SetExpanded(false, keyboard: true); e.Handled = true; }
+        };
+        menu.Closed += (_, _) =>
+        {
+            ContentCanvas.SizeChanged -= resized;
+            if (!ReferenceEquals(_toolbarMenu, menu)) return;
+            _toolbarMenu = null; _toolbarMenuAnchor = null;
+            _sourceMenuWatch.Stop(); _sourceMenuPress?.Dispose(); _sourceMenuPress = null; _sourceMenuOutsideAt = null;
+            if (!_expanded || _app.Exiting) return;
+            _pointerInside = ScreenBounds(Island).Contains(WindowsHost.Cursor());
+            _leave.Stop();
+            if (!_pointerInside && !_preview)
+            { _leave.Interval = TimeSpan.FromMilliseconds(Math.Max(250, Settings.CloseDelay)); _leave.Start(); }
+        };
+    }
+
+    private static Rect ScreenBounds(FrameworkElement element)
+    {
+        if (!element.IsVisible || PresentationSource.FromVisual(element) is null || element.ActualWidth <= 0 || element.ActualHeight <= 0) return Rect.Empty;
+        return new Rect(element.PointToScreen(new Point()), element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight)));
+    }
+
+    internal void CheckSourceMenuPointer(Point screenPoint, bool pressed = false, DateTimeOffset? now = null)
+    {
+        if (_toolbarMenu is not { } menu || !menu.IsOpen && !pressed) return;
+        if (!_expanded || !IsVisible || !(IsMusicPage || IsWeatherPage)) { CloseSourceMenu(); return; }
+        var anchor = _toolbarMenuAnchor ?? MediaSourceButton;
+        var bounds = ScreenBounds(menu);
+        if (!bounds.IsEmpty) _sourceMenuBounds = bounds;
+        var anchorBounds = ScreenBounds(anchor);
+        bool inPanel = ScreenBounds(Island).Contains(screenPoint);
+        bool inMenu = _sourceMenuBounds.Contains(screenPoint), inAnchor = anchorBounds.Contains(screenPoint);
+        if (pressed)
+        {
+            if (!inMenu && !inAnchor)
+            {
+                CloseSourceMenu();
+                if (!inPanel) { _preview = false; _pointerInside = false; SetExpanded(false); }
+            }
+            return;
+        }
+        Rect bridge = Rect.Empty;
+        if (!anchorBounds.IsEmpty && !_sourceMenuBounds.IsEmpty)
+        {
+            double top = Math.Min(anchorBounds.Bottom, _sourceMenuBounds.Top), bottom = Math.Max(anchorBounds.Bottom, _sourceMenuBounds.Top);
+            if (_sourceMenuBounds.Bottom <= anchorBounds.Top) { top = _sourceMenuBounds.Bottom; bottom = anchorBounds.Top; }
+            bridge = new Rect(new Point(Math.Min(anchorBounds.Left, _sourceMenuBounds.Left), top),
+                new Point(Math.Max(anchorBounds.Right, _sourceMenuBounds.Right), bottom));
+            bridge.Inflate(4, 4);
+        }
+        if (inMenu || inAnchor || bridge.Contains(screenPoint))
+        { _sourceMenuOutsideAt = null; _leave.Stop(); return; }
+        var time = now ?? DateTimeOffset.UtcNow;
+        _sourceMenuOutsideAt ??= time;
+        if ((time - _sourceMenuOutsideAt.Value).TotalMilliseconds < Math.Max(250, Settings.CloseDelay)) return;
+        CloseSourceMenu(); _pointerInside = inPanel;
+        if (!inPanel && !_preview) SetExpanded(false);
+    }
+
+    private void CloseSourceMenu()
+    {
+        if (_toolbarMenu is { IsOpen: true } menu) menu.IsOpen = false;
+        _sourceMenuWatch.Stop(); _sourceMenuPress?.Dispose(); _sourceMenuPress = null; _sourceMenuOutsideAt = null;
+    }
+}

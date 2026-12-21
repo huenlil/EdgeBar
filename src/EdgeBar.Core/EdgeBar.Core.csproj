@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableMail Condition="'$(EnableMail)' == ''">false</EnableMail>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(EnableMail)' == 'true'">
+    <DefineConstants>$(DefineConstants);ENABLE_MAIL</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EdgeBar.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Built-in panel themes and the custom-theme template; see PanelThemes. -->
+    <!-- Fixed resource names: a built-in theme's id is its file name (PanelThemes.BuiltInIndex). -->
+    <EmbeddedResource Include="Themes\*.json" LogicalName="EdgeBar.Core.Themes.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Templates\theme-template.json" LogicalName="EdgeBar.Core.Templates.theme-template.json" />
+    <!-- The emoji, kaomoji and symbols of the clipboard page (PickerCatalog); made by scripts/picker-data/generate.py. -->
+    <EmbeddedResource Include="Picker\PickerData.json" LogicalName="EdgeBar.Core.Picker.PickerData.json" />
+    <ProjectReference Include="..\EdgeBar.Protocol\EdgeBar.Protocol.csproj" />
+    <!-- NoticeHistory.PlainProtector is for the tests only. -->
+    <InternalsVisibleTo Include="EdgeBar.Tests" />
+    <!-- Release notes for the What's new window; see ReleaseHistory. The file name is the version. -->
+    <EmbeddedResource Include="..\..\releases\*.md" LogicalName="EdgeBar.Core.Releases.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="i18n\*.json" LogicalName="EdgeBar.Core.i18n.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Jint" Version="4.16.3" />
+    <!-- IMAP for the mailboxes the user connects (Mail/MailWatch.cs); MIT. -->
+    <PackageReference Include="MailKit" Version="5.0.0" Condition="'$(EnableMail)' == 'true'" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EnableMail)' != 'true'">
+    <Compile Remove="Mail\MailProviders.cs" />
+    <Compile Remove="Mail\MailProxy.cs" />
+    <Compile Remove="Mail\MailWatch.cs" />
+    <Compile Remove="Mail\MicrosoftMail.cs" />
+  </ItemGroup>
+
+</Project>

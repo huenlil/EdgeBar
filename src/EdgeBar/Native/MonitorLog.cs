@@ -1,0 +1,43 @@
+using System.Diagnostics;
+using System.IO;
+using EdgeBar.Core;
+
+namespace EdgeBar.Native;
+
+// errors of crash.log out through its size limit), and the debugger. Each kind of failure of each source is written once in ten minutes (FailureNotes), so a provider that fails every tick
+internal static class MonitorLog
+{
+    private const long Limit = 1_048_576;
+    private static readonly FailureNotes Notes = new(() => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency, Deliver);
+    public static Action<string>? Sink { get; set; }
+
+    public static void Note(string source, Exception error)
+    {
+        Debug.WriteLine(error);
+        Notes.Note(source, error);
+    }
+
+    public static void Note(string source, string kind, string text)
+    {
+        Debug.WriteLine(source + ": " + text);
+        Notes.Note(source, kind, text);
+    }
+
+    private static void Deliver(string line)
+    {
+        try { (Sink ?? Write)(line); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+    }
+
+    private static readonly object Gate = new();
+    private static void Write(string line)
+    {
+        lock (Gate)
+        {
+            var log = Path.Combine(Core.DataHome.Root, "monitor.log");
+            Directory.CreateDirectory(Path.GetDirectoryName(log)!);
+            if (File.Exists(log) && new FileInfo(log).Length > Limit) File.Delete(log);
+            File.AppendAllText(log, $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}] {ApplicationVersion.Current}{Environment.NewLine}{line}{Environment.NewLine}{Environment.NewLine}");
+        }
+    }
+}

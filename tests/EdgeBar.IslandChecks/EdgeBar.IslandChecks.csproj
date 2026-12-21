@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Checks the notice window's warm-up (IslandNotice.Prepare) on the real IslandNotice, far off screen; nothing is shown on a screen.
+       Run: dotnet run, with the project as the argument (tests/EdgeBar.IslandChecks), in Release -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\EdgeBar\EdgeBar.csproj" />
+    <ProjectReference Include="..\..\src\EdgeBar.Core\EdgeBar.Core.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <EnableClipboard Condition="'$(EnableClipboard)' == ''">false</EnableClipboard>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(EnableClipboard)' == 'true'">
+    <DefineConstants>$(DefineConstants);ENABLE_CLIPBOARD</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EnableClipboard)' != 'true'">
+    <Compile Remove="ClipboardChecks.cs" />
+    <Compile Remove="PickerMarkChecks.cs" />
+  </ItemGroup>
+
+</Project>

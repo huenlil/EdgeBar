@@ -1,0 +1,450 @@
+using System.Buffers;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace EdgeBar.Core;
+
+public sealed class LogReader
+{
+    private sealed class CacheItem(DateTimeOffset cutoff)
+    {
+        public DateTimeOffset Cutoff = cutoff;
+        public long Length, Offset;
+        public DateTime Modified;
+        public readonly List<TokenEntry> Entries = [];
+        public JsonElement Quota;
+        public DateTimeOffset? QuotaTime;
+        public int Errors;
+        public string Model = "unknown", LastTotal = "";
+    }
+    private readonly Dictionary<ProviderId, Dictionary<string, CacheItem>> _caches = [];
+    private readonly Dictionary<ProviderId, (DateTimeOffset Cutoff, DateTimeOffset? Next, List<TokenEntry> Entries)> _merged = [];
+    public const int DefaultMaxLine = 32 << 20;
+    private const int Chunk = 64 << 10;
+    private readonly int _maxLine;
+
+    public LogReader(int maxLine = DefaultMaxLine) => _maxLine = Math.Max(1024, maxLine);
+
+    internal void Remove(ProviderId id) { _caches.Remove(id); _merged.Remove(id); }
+    internal void Clear() { _caches.Clear(); _merged.Clear(); }
+
+    public ProviderSnapshot Read(ProviderId id, string root, DateTimeOffset now, DateTime? startDate = null) => Read(id, [root], now, startDate);
+
+    public ProviderSnapshot Read(ProviderId id, IReadOnlyList<string> roots, DateTimeOffset now, DateTime? startDate = null, string? place = null)
+    {
+        var result = new ProviderSnapshot(id);
+        var cutoff = new DateTimeOffset(startDate?.Date ?? now.LocalDateTime.Date.AddDays(-29));
+        result.UsageStart = cutoff.LocalDateTime.Date;
+        var folders = id == ProviderId.Pi ? new[] { "" } : id == ProviderId.Codex ? new[] { "sessions", "archived_sessions" } : new[] { "projects" };
+        if (!_caches.TryGetValue(id, out var cache)) _caches[id] = cache = new(StringComparer.OrdinalIgnoreCase);
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool changed = !_merged.TryGetValue(id, out var merged) || merged.Cutoff != cutoff || merged.Next <= now;
+        List<TokenEntry>? appended = null;
+        int count = 0, errors = 0;
+        var scratch = new AppendedLines.Scratch();
+        JsonElement latestQuota = default;
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        foreach (var folder in roots.SelectMany(dataRoot => folders.Select(name => Path.Combine(dataRoot, name))))
+        {
+            if (!Directory.Exists(folder)) continue;
+            result.UsageAvailable = true;
+            foreach (var info in new DirectoryInfo(folder).EnumerateFiles("*.jsonl", options))
+            {
+                string file = info.FullName;
+                try
+                {
+                    if (info.LastWriteTimeUtc < cutoff.UtcDateTime) continue;
+                    visited.Add(file);
+                    bool known = cache.TryGetValue(file, out var cached);
+                    if (cached is null || cutoff < cached.Cutoff || info.Length < cached.Length ||
+                        info.Length == cached.Length && info.LastWriteTimeUtc != cached.Modified)
+                    {
+                        changed |= known;
+                        cache[file] = cached = new CacheItem(cutoff);
+                    }
+                    else if (cached.Cutoff < cutoff) { cached.Entries.RemoveAll(entry => entry.Time < cutoff); cached.Cutoff = cutoff; }
+                    if (info.Length != cached.Length || info.LastWriteTimeUtc != cached.Modified)
+                    {
+                        int start = cached.Entries.Count;
+                        var last = start == 0 ? null : cached.Entries[^1];
+                        Parse(file, id, cached, info, scratch);
+                        if (last is not null && !ReferenceEquals(last, cached.Entries[start - 1])) changed = true;
+                        if (!changed && cached.Entries.Count > start)
+                        {
+                            if (id != ProviderId.Codex) changed = true;
+                            else for (int i = start; i < cached.Entries.Count; i++)
+                            {
+                                var entry = cached.Entries[i];
+                                if (entry.Total <= 0 || entry.Time < cutoff) continue;
+                                if (entry.Time > now || merged.Entries.Count > 0 && entry.Time <= merged.Entries[^1].Time)
+                                { changed = true; break; }
+                                (appended ??= []).Add(entry);
+                            }
+                        }
+                    }
+                    count++; errors += cached.Errors;
+                    if (cached.QuotaTime is { } time && (result.QuotaTime is null || time > result.QuotaTime))
+                    { result.QuotaTime = time; latestQuota = cached.Quota; }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { errors++; changed |= cache.Remove(file); }
+            }
+        }
+        foreach (var gone in cache.Keys.Where(file => !visited.Contains(file)).ToList()) { cache.Remove(gone); changed = true; }
+        if (changed)
+        {
+            var entries = new Dictionary<string, TokenEntry>();
+            DateTimeOffset? next = null;
+            foreach (var cached in cache.Values)
+                foreach (var entry in cached.Entries)
+                {
+                    if (entry.Time > now && entry.Total > 0 && (next is null || entry.Time < next)) next = entry.Time;
+                    if (entry.Time < cutoff || entry.Time > now || entry.Total <= 0) continue;
+                    if (!entries.TryGetValue(entry.Key, out var old) || entry.Total >= old.Total) entries[entry.Key] = entry;
+                }
+            _merged[id] = merged = (cutoff, next, entries.Values.OrderBy(x => x.Time).ToList());
+        }
+        else if (appended is not null)
+        {
+            var tail = new Dictionary<string, TokenEntry>();
+            foreach (var entry in appended)
+                if (!tail.TryGetValue(entry.Key, out var old) || entry.Total >= old.Total) tail[entry.Key] = entry;
+            var entries = new List<TokenEntry>(merged.Entries.Count + tail.Count);
+            entries.AddRange(merged.Entries);
+            entries.AddRange(tail.Values.OrderBy(entry => entry.Time));
+            _merged[id] = merged = (cutoff, merged.Next, entries);
+        }
+        result.Entries = merged.Entries;
+        var where = place ?? Loc.S("logreader.this_pc");
+        result.UsageNote = result.UsageAvailable ? Loc.T($"{where} {cutoff.LocalDateTime:yyyy-MM-dd} 起 · {count} 个记录文件", $"{where} since {cutoff.LocalDateTime:yyyy-MM-dd} · " + Loc.Count(count, "record file", "record files"))
+            : Loc.S("logreader.no_local_session_records_were_found");
+        result.UsageComplete = errors == 0;
+        if (errors > 0) result.UsageNote += Loc.T($" · {errors} 处记录未能读取", " · " + Loc.Count(errors, "record", "records") + " could not be read");
+        if (latestQuota.ValueKind == JsonValueKind.Object)
+        {
+            result.Quotas = QuotaParser.Codex(latestQuota, result.QuotaTime ?? now, false);
+            result.Plan = latestQuota.Get("plan_type").Text();
+            result.Source = Loc.S("logreader.local_quota_snapshot");
+            result.Status = Loc.S("logreader.local_records");
+        }
+        return result;
+    }
+
+    // Reads the complete lines after the remembered offset (AppendedLines). Of the lines over the limit, only one that held
+    private void Parse(string file, ProviderId id, CacheItem item, FileInfo info, AppendedLines.Scratch scratch)
+    {
+        var keys = KeysFor(id);
+        using var stream = SharedFile.Open(file);
+        AppendedLines.Read(stream, ref item.Offset, Chunk, _maxLine, keys, line => ParseLine(line, id, item, keys), () => item.Errors++, scratch);
+        item.Length = info.Length; item.Modified = info.LastWriteTimeUtc;
+        if (item.Entries.Capacity > item.Entries.Count + 64)
+            item.Entries.Capacity = item.Entries.Count + 32;
+    }
+
+    private static readonly byte[][] CodexKeys = ["\"token_count\""u8.ToArray(), "\"turn_context\""u8.ToArray()];
+    private static readonly byte[][] UsageOnlyKeys = ["\"usage\""u8.ToArray()];
+    private static byte[][] KeysFor(ProviderId id) => id switch
+    {
+        ProviderId.Codex => CodexKeys,
+        _ => UsageOnlyKeys
+    };
+
+    private static void ParsePi(JsonElement obj, DateTimeOffset? time, CacheItem item)
+    {
+        var type = obj.Get("type").Text();
+        var message = obj.Get("message");
+        var source = type == "message" ? message : obj;
+        if (type == "message" && message.Get("role").Text() != "assistant") return;
+        if (type is not ("message" or "usage" or "compaction" or "branch_summary")) return;
+        if (message.Get("stopReason").Text() == "pending") return;
+        time = source.Get("timestamp").Date() ?? time;
+        if (time is null || time < item.Cutoff) return;
+        var usage = source.Get("usage");
+        if (usage.ValueKind != JsonValueKind.Object) return;
+        long input = usage.Get("input").Count(), read = usage.Get("cacheRead").Count();
+        long write = usage.Get("cacheWrite").Count(), output = usage.Get("output").Count();
+        long hour = Math.Min(write, usage.Get("cacheWrite1h").Count());
+        var model = source.Get("model").Text();
+        if (model.Length == 0) model = "unknown";
+        var provider = source.Get("provider").Text();
+        var modelName = string.Intern(provider.Length == 0 ? model : provider + "/" + model);
+        decimal? cost = null;
+        var reported = usage.Get("cost").Get("total");
+        if (reported.ValueKind == JsonValueKind.Number && reported.TryGetDecimal(out var value) && value >= 0) cost = value;
+        var identity = obj.Get("id").Text();
+        if (identity.Length == 0) identity = usage.GetRawText();
+        Add(item, new($"pi:{time:O}:{provider}:{model}:{identity}", time.Value, modelName,
+            input, read, write - hour, hour, output, cost));
+    }
+
+    private static void ParseCommandCode(JsonElement obj, DateTimeOffset? time, CacheItem item)
+    {
+        if (obj.Get("type").Text() != "message" || time is null || time < item.Cutoff) return;
+        var usage = obj.Get("usage");
+        if (usage.ValueKind != JsonValueKind.Object) return;
+        long input = usage.Get("inputTokens").Count(), read = usage.Get("cacheReadTokens").Count(), write = usage.Get("cacheWriteTokens").Count();
+        long hour = Math.Min(write, usage.Get("cacheWriteTokens1h").Count());
+        decimal? cost = null;
+        var reported = usage.Get("costUsd");
+        if (reported.ValueKind == JsonValueKind.Number && reported.TryGetDecimal(out var value) && value >= 0) cost = value;
+        var key = obj.Get("message").Get("meta").Get("messageId").Text();
+        if (key.Length == 0) key = obj.Get("id").Text();
+        if (key.Length == 0) key = $"{time:O}:{usage.GetRawText()}";
+        var model = obj.Get("model").Text();
+        Add(item, new("cmd:" + key, time.Value, string.Intern(model.Length == 0 ? "unknown" : model), Math.Max(0, input - read - write), read,
+            write - hour, hour, usage.Get("outputTokens").Count(), cost));
+    }
+
+    private static void Add(CacheItem item, TokenEntry entry)
+    {
+        if (item.Entries.Count > 0 && item.Entries[^1].Key == entry.Key) { if (entry.Total >= item.Entries[^1].Total) item.Entries[^1] = entry; }
+        else item.Entries.Add(entry);
+    }
+
+    private static void ParseLine(ReadOnlyMemory<byte> line, ProviderId id, CacheItem item, byte[][] keys)
+    {
+        if (line.Span.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) line = line[3..];
+        if (!AppendedLines.Holds(line.Span, keys)) return;
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            var obj = doc.RootElement;
+            var time = obj.Get("timestamp").Date();
+            var type = obj.Get("type").Text();
+            if (id == ProviderId.Pi)
+            {
+                ParsePi(obj, time, item);
+            }
+            else if (id == ProviderId.CommandCode)
+            {
+                ParseCommandCode(obj, time, item);
+            }
+            else if (id == ProviderId.Codex)
+            {
+                var payload = obj.Get("payload");
+                if (type == "turn_context") { item.Model = string.Intern(payload.Get("model").Text()); return; }
+                if (type != "event_msg" || payload.Get("type").Text() != "token_count" || time is null) return;
+                var limits = payload.Get("rate_limits");
+                if (limits.ValueKind == JsonValueKind.Object && (limits.Get("limit_id").Text() is "" or "codex") && (item.QuotaTime is null || time >= item.QuotaTime))
+                { item.Quota = limits.Clone(); item.QuotaTime = time; }
+                var usageInfo = payload.Get("info");
+                var cumulative = usageInfo.Get("total_token_usage");
+                var identity = cumulative.ValueKind == JsonValueKind.Object ? cumulative.GetRawText() : "";
+                if (identity.Length > 0)
+                {
+                    if (identity == item.LastTotal) return;
+                    item.LastTotal = identity;
+                }
+                var usage = usageInfo.Get("last_token_usage");
+                if (usage.ValueKind != JsonValueKind.Object || time < item.Cutoff) return;
+                long input = usage.Get("input_tokens").Count(), cached = Math.Min(input, usage.Get("cached_input_tokens").Count());
+                var write = usage.Get("cache_write_input_tokens").Count();
+                var output = usage.Get("output_tokens").Count();
+                Span<byte> digest = stackalloc byte[32];
+                HashCodexUsage(identity.Length > 0 ? JsonMarshal.GetRawUtf8Value(cumulative) : default, JsonMarshal.GetRawUtf8Value(usage), digest);
+                Add(item, new($"codex:{time:O}:{Convert.ToHexString(digest[..16])}", time.Value, item.Model, input - cached, cached, write, 0, output));
+            }
+            else
+            {
+                if (type != "assistant" || time is null || time < item.Cutoff) return;
+                var message = obj.Get("message");
+                var usage = message.Get("usage");
+                if (usage.ValueKind != JsonValueKind.Object) return;
+                var creation = usage.Get("cache_creation_input_tokens").Count();
+                var hour = Math.Min(creation, usage.Get("cache_creation").Get("ephemeral_1h_input_tokens").Count());
+                var key = message.Get("id").Text();
+                if (key.Length == 0) key = obj.Get("uuid").Text();
+                if (key.Length == 0) key = $"{time:O}:{usage.GetRawText()}";
+                Add(item, new("claude:" + key, time.Value, string.Intern(message.Get("model").Text()), usage.Get("input_tokens").Count(),
+                    usage.Get("cache_read_input_tokens").Count(), creation - hour, hour, usage.Get("output_tokens").Count()));
+            }
+        }
+        catch (JsonException) { item.Errors++; }
+    }
+
+    private static void HashCodexUsage(ReadOnlySpan<byte> cumulative, ReadOnlySpan<byte> usage, Span<byte> digest)
+    {
+        int total = cumulative.Length + 1 + usage.Length;
+        byte[]? rented = total > 512 ? ArrayPool<byte>.Shared.Rent(total) : null;
+        try
+        {
+            Span<byte> buffer = rented is not null ? rented.AsSpan(0, total) : stackalloc byte[total];
+            cumulative.CopyTo(buffer);
+            buffer[cumulative.Length] = (byte)':';
+            usage.CopyTo(buffer[(cumulative.Length + 1)..]);
+            SHA256.HashData(buffer, digest);
+        }
+        finally { if (rented is not null) ArrayPool<byte>.Shared.Return(rented); }
+    }
+}
+
+public static class QuotaParser
+{
+    public static List<Quota> Codex(JsonElement root, DateTimeOffset now, bool online)
+    {
+        var limits = online ? root.Get("rate_limit") : root;
+        var result = new List<Quota>();
+        foreach (var field in online ? new[] { "primary_window", "secondary_window" } : new[] { "primary", "secondary" })
+        {
+            var window = limits.Get(field);
+            if (window.Get("used_percent").Number() is not { } used) continue;
+            int? minutes = online ? (window.Get("limit_window_seconds").Number() is { } seconds ? (int)(seconds / 60) : null) :
+                (window.Get("window_minutes").Number() is { } mins ? (int)mins : null);
+            var reset = window.Get(online ? "reset_at" : "resets_at").Date();
+            if (reset is null && window.Get("reset_after_seconds").Number() is { } after && after is >= 0 and < 31536000) reset = now.AddSeconds(after);
+            string label = minutes switch { 300 => "5 小时额度", 10080 => "每周额度", > 0 => $"{minutes} 分钟额度", _ => field.StartsWith("primary") ? "主要额度" : "次要额度" };
+            result.Add(new(label, Math.Clamp(used, 0, 100), reset, minutes));
+        }
+        return result;
+    }
+    internal static UsageMetric? CodexPersonalLimit(JsonElement root, DateTimeOffset now)
+    {
+        var limit = root.Get("spend_control").Get("individual_limit");
+        var reset = limit.Get("reset_at").Date();
+        if (reset is null && limit.Get("reset_after_seconds").Number() is { } after && after is >= 0 and < 31536000)
+            reset = now.AddSeconds(after);
+
+        const string id = "codex-personal-limit";
+        const string label = "个人预算";
+        var unit = limit.Get("unit").Text().ToLowerInvariant();
+        static decimal? Amount(JsonElement value) =>
+            decimal.TryParse(value.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
+
+        if (unit is "usd" or "credit" or "credits" && Amount(limit.Get("limit")) is > 0 and var total)
+        {
+            var remaining = Amount(limit.Get("remaining"));
+            if (remaining is null && Amount(limit.Get("used")) is >= 0 and var used)
+                remaining = total - used;
+            if (remaining is { } amount)
+                return new(MetricKind.Balance, label)
+                {
+                    Id = id, Amount = Math.Clamp(amount, 0, total), Total = total, ResetAt = reset,
+                    Currency = unit == "usd" ? "USD" : "", Unit = unit == "usd" ? "" : "积分",
+                };
+        }
+
+        var percent = limit.Get("remaining_percent").Number();
+        if (percent is null && limit.Get("used_percent").Number() is { } usedPercent)
+            percent = 100 - usedPercent;
+        return percent is { } left
+            ? new(MetricKind.Percent, label) { Id = id, Percent = 100 - Math.Clamp(left, 0, 100), ResetAt = reset }
+            : null;
+    }
+
+    public static List<Quota> Claude(JsonElement root)
+    {
+        var result = new List<Quota>();
+        void Add(string label, double? percent, DateTimeOffset? reset, int? window)
+        {
+            if (percent is not { } value || value < 0 || result.Any(q => q.Label == label)) return;
+            result.Add(new(label, value, reset, window));
+        }
+        foreach (var (key, label, window) in new[] { ("five_hour", "5 小时额度", 300), ("seven_day", "每周额度", 10080) })
+            Add(label, root.Get(key).Get("utilization").Number(), root.Get(key).Get("resets_at").Date(), window);
+        foreach (var limit in root.Get("limits").Items())
+        {
+            string kind = limit.Get("kind").Text(), group = limit.Get("group").Text();
+            string model = limit.Get("scope").Get("model").Get("display_name").Text();
+            string surface = limit.Get("scope").Get("surface").Get("display_name").Text();
+            if (kind == "session") Add("5 小时额度", limit.Get("percent").Number(), limit.Get("resets_at").Date(), 300);
+            else if (kind == "weekly_all") Add("每周额度", limit.Get("percent").Number(), limit.Get("resets_at").Date(), 10080);
+            else if (!string.IsNullOrWhiteSpace(model.Length > 0 ? model : surface))
+            {
+                var name = model.Length > 0 ? model : surface;
+                bool weekly = group == "weekly" || kind == "weekly_scoped";
+                Add(name + (weekly ? " 每周" : ""), limit.Get("percent").Number(), limit.Get("resets_at").Date(), weekly ? 10080 : null);
+            }
+        }
+        foreach (var (key, name) in new[] { ("seven_day_opus", "Opus"), ("seven_day_sonnet", "Sonnet") })
+            if (!result.Any(q => q.Label.StartsWith(name, StringComparison.OrdinalIgnoreCase)))
+                Add(name + " 每周", root.Get(key).Get("utilization").Number(), root.Get(key).Get("resets_at").Date(), 10080);
+        return result;
+    }
+    public static List<Quota> Cursor(JsonElement root, bool unified = false)
+    {
+        var plan = root.Get("planUsage");
+        if (plan.ValueKind != JsonValueKind.Object) plan = root.Get("individualUsage").Get("plan");
+        var reset = root.Get("billingCycleEnd").Date();
+        var result = new List<Quota>();
+        if (unified)
+        {
+            if (plan.Get("totalPercentUsed").Number() is not { } used) return result;
+            int? minutes = root.Get("billingCycleStart").Date() is { } begin && reset is { } end && end > begin ? (int)Math.Round((end - begin).TotalMinutes) : null;
+            result.Add(new(minutes == 10080 ? "每周额度" : "账期额度", Math.Clamp(used, 0, 100), reset, minutes));
+            return result;
+        }
+        foreach (var (key, label) in new[] { ("autoPercentUsed", "Cursor 模型"), ("apiPercentUsed", "其他模型") })
+            if (plan.Get(key).Number() is { } percent) result.Add(new(label, Math.Clamp(percent, 0, 100), reset));
+        if (result.Count == 0 && plan.Get("totalPercentUsed").Number() is { } total) result.Add(new("账期额度", Math.Clamp(total, 0, 100), reset));
+        return result;
+    }
+    public static Quota? SandUsage(JsonElement root)
+    {
+        if (root.Get("usagePercent").Number() is not { } percent) return null;
+        return new("Grok Bot", Math.Clamp(percent, 0, 100), root.Get("nextResetTimestampUtc").Date());
+    }
+    public static List<Quota> AntigravityCli(string? report)
+    {
+        var quotas = new List<Quota>();
+        if (string.IsNullOrWhiteSpace(report)) return quotas;
+        foreach (var line in report.Split('\n'))
+        {
+            var fields = line.Split('\t', StringSplitOptions.TrimEntries);
+            if (fields.Length != 4 || fields[0].Length == 0 || fields[1].Length == 0 || !fields[2].EndsWith('%')
+                || !double.TryParse(fields[2][..^1], System.Globalization.NumberStyles.AllowDecimalPoint,
+                    System.Globalization.CultureInfo.InvariantCulture, out var remaining) || !(remaining >= 0 && remaining <= 100)
+                || !DateTimeOffset.TryParse(fields[3], System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal, out var reset)) continue;
+            var group = fields[0] switch { "Gemini Models" => "Gemini", "Claude and GPT models" => "Claude", "Gemini 4 Argon" => "Argon", var name => name };
+            var (period, minutes) = fields[1].ToLowerInvariant() switch
+            {
+                var name when name.Contains("weekly") => ("每周", (int?)10080),
+                var name when name.Contains("five hour") => ("5 小时", 300),
+                var name when name.Contains("daily") => ("每日", 1440),
+                _ => (fields[1], null)
+            };
+            quotas.Add(new($"{group} · {period}", 100 - remaining, reset, minutes));
+        }
+        return quotas;
+    }
+
+    public static List<Quota> Antigravity(JsonElement root)
+    {
+        var result = new List<Quota>();
+        var groups = root.Get("response").Get("groups");
+        if (groups.ValueKind != JsonValueKind.Array) groups = root.Get("groups");
+        foreach (var group in groups.Items())
+            foreach (var bucket in group.Get("buckets").Items())
+                if (bucket.Get("remainingFraction").Number() is { } fraction && bucket.Get("disabled").ValueKind != JsonValueKind.True)
+                {
+                    var (label, minutes) = AntigravityBucket(bucket, group.Get("displayName").Text());
+                    result.Add(new(label, (1 - Math.Clamp(fraction, 0, 1)) * 100, bucket.Get("resetTime").Date(), minutes));
+                }
+        if (result.Count > 0) return result;
+        var configs = root.Get("userStatus").Get("cascadeModelConfigData").Get("clientModelConfigs");
+        foreach (var model in configs.Items())
+            if (model.Get("quotaInfo").Get("remainingFraction").Number() is { } fraction)
+                result.Add(new(model.Get("label").Text(), (1 - Math.Clamp(fraction, 0, 1)) * 100, model.Get("quotaInfo").Get("resetTime").Date()));
+        return result;
+    }
+
+    private static (string Label, int? Minutes) AntigravityBucket(JsonElement bucket, string groupName)
+    {
+        var id = bucket.Get("bucketId").Text();
+        var window = bucket.Get("window").Text().ToLowerInvariant();
+        if (window.Length == 0) window = id.EndsWith("-5h", StringComparison.OrdinalIgnoreCase) ? "5h" : id.EndsWith("-weekly", StringComparison.OrdinalIgnoreCase) ? "weekly" : "";
+        var (period, minutes) = window switch
+        {
+            "5h" => ("5 小时", (int?)300),
+            "daily" or "1d" => ("每日", 1440),
+            "weekly" or "7d" => ("每周", 10080),
+            _ => (bucket.Get("displayName").Text() is { Length: > 0 } name ? name : id, (int?)null)
+        };
+        var group = id.Contains("argon", StringComparison.OrdinalIgnoreCase) ? "Argon"
+            : id.StartsWith("gemini-", StringComparison.OrdinalIgnoreCase) ? "Gemini"
+            : id.StartsWith("3p-", StringComparison.OrdinalIgnoreCase) ? "Claude"
+            : groupName.Replace('·', ' ').Trim();
+        return (group.Length > 0 ? $"{group} · {period.Replace('·', ' ').Trim()}" : period, minutes);
+    }
+}

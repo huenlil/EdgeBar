@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/EdgeBar.Core/EdgeBar.Core.csproj" />
+    <Compile Include="../../src/EdgeBar/Updates/GitHubUpdates.cs" Link="GitHubUpdates.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,113 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- As the app's: the linked NoticeQuiet.cs uses FocusSessionManager (22621), behind a Windows version check. -->
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\EdgeBar.Core\EdgeBar.Core.csproj" />
+    <Compile Include="..\..\src\EdgeBar\DirectText\*.cs" Exclude="..\..\src\EdgeBar\DirectText\CompactRaster.cs" Link="DirectText\%(Filename)%(Extension)" />
+    <PackageReference Include="Vortice.Direct2D1" Version="3.6.2" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <PackageReference Include="System.IO.Ports" Version="10.0.0" />
+    <PackageReference Include="System.Management" Version="10.0.0" />
+    <Compile Include="..\..\src\EdgeBar\Native\DesktopDataDirectories.cs" Link="DesktopDataDirectories.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\PdhQuery.cs" Link="PdhQuery.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\CpuProvider.cs" Link="CpuProvider.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\MonitorLog.cs" Link="MonitorLog.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\TemperatureSensors.cs" Link="TemperatureSensors.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\PowerSensors.cs" Link="PowerSensors.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\ProcessorPackages.cs" Link="ProcessorPackages.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\StorageReader.cs" Link="StorageReader.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\SensorGuard.cs" Link="SensorGuard.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\SettingsChrome.cs" Link="SettingsChrome.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\WindowsHost.cs" Link="WindowsHost.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\PasteInput.cs" Link="PasteInput.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\PicturePixels.cs" Link="PicturePixels.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\RightFileDrag.cs" Link="RightFileDrag.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\DropRelay.cs" Link="DropRelay.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\TaskbarMirror.cs" Link="TaskbarMirror.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\HelperRights.cs" Link="HelperRights.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\PointerPressObserver.cs" Link="PointerPressObserver.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\PanelKeyboard.cs" Link="PanelKeyboard.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\DisplayPower.cs" Link="DisplayPower.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\NoticeQuiet.cs" Link="NoticeQuiet.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\NoticeProtection.cs" Link="NoticeProtection.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\NoticeBannerRegistry.cs" Link="NoticeBannerRegistry.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\FrameRates.cs" Link="FrameRates.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\ProcessSnapshot.cs" Link="ProcessSnapshot.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\Displays.cs" Link="Displays.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\GpuProvider.cs" Link="GpuProvider.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\GpuDrivers.cs" Link="GpuDrivers.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\Why.cs" Link="Why.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\Hid.cs" Link="Hid.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\HidBatteries.cs" Link="HidBatteries.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\UsbSerial.cs" Link="UsbSerial.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\DeviceReadStore.cs" Link="DeviceReadStore.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\HidppEvents.cs" Link="HidppEvents.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\PushEvents.cs" Link="PushEvents.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\CorsairReader.cs" Link="CorsairReader.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\BluetoothBatteries.cs" Link="BluetoothBatteries.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\GamingBatteries.cs" Link="GamingBatteries.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\AppleBatteries.cs" Link="AppleBatteries.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\DeviceBatteries.cs" Link="DeviceBatteries.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\DeviceUse.cs" Link="DeviceUse.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\EncoDeckBatteries.cs" Link="EncoDeckBatteries.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\PipeOwner.cs" Link="PipeOwner.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\PhoneLinkBatteries.cs" Link="PhoneLinkBatteries.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\AppIdentity.cs" Link="AppIdentity.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\ShellAppIcon.cs" Link="ShellAppIcon.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\ProviderSecrets.cs" Link="ProviderSecrets.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\AppWindowSystem.cs" Link="AppWindowSystem.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\AudioLevelMeter.cs" Link="AudioLevelMeter.cs" />
+    <Compile Include="..\..\src\EdgeBar\Native\ProcessLoopbackCapture.cs" Link="ProcessLoopbackCapture.cs" />
+    <Compile Include="..\..\src\EdgeBar\MainWindow.Shadow.cs" Link="MainWindow.Shadow.cs" />
+    <Compile Include="..\..\src\EdgeBar\ReboundSlices.cs" Link="ReboundSlices.cs" />
+    <Compile Include="..\..\src\EdgeBar\HeapPages.cs" Link="HeapPages.cs" />
+    <Compile Include="..\..\src\EdgeBar\LayoutRetry.cs" Link="LayoutRetry.cs" />
+    <Compile Include="..\..\src\EdgeBar\InkCentredLabel.cs" Link="InkCentredLabel.cs" />
+    <Compile Include="..\..\src\EdgeBar\InkCentredText.cs" Link="InkCentredText.cs" />
+    <Compile Include="..\..\src\EdgeBar\LetterBox.cs" Link="LetterBox.cs" />
+    <Compile Include="..\..\src\EdgeBar\MainWindow.PageSwitch.cs" Link="MainWindow.PageSwitch.cs" />
+    <Compile Include="..\..\src\EdgeBar\PageHandover.cs" Link="PageHandover.cs" />
+    <Compile Include="..\..\src\EdgeBar\RadioGroups.cs" Link="RadioGroups.cs" />
+    <Compile Include="..\..\src\EdgeBar\RowFocus.cs" Link="RowFocus.cs" />
+    <Compile Include="..\..\src\EdgeBar\FieldBox.cs" Link="FieldBox.cs" />
+    <Compile Include="..\..\src\EdgeBar\EmptyClickFocus.cs" Link="EmptyClickFocus.cs" />
+    <Compile Include="..\..\src\EdgeBar\DrawnAutomation.cs" Link="DrawnAutomation.cs" />
+    <Compile Include="..\..\src\EdgeBar\Soft.cs" Link="Soft.cs" />
+    <Compile Include="..\..\src\EdgeBar\PopupMotion.cs" Link="PopupMotion.cs" />
+    <Compile Include="..\..\src\EdgeBar\RingLetter.cs" Link="RingLetter.cs" />
+    <!-- The font entry itself: a change of the user's font is checked on real windows (FontFollowTests). -->
+    <Compile Include="..\..\src\EdgeBar\Fonts.cs" Link="Fonts.cs" />
+    <!-- The island itself: the shadow observes its properties, and the settled clip is checked on its drawing. -->
+    <Compile Include="..\..\src\EdgeBar\IslandBorder.cs" Link="IslandBorder.cs" />
+    <!-- Outlines and clips kept as stream geometry: checked to draw exactly as the geometry they were made from. -->
+    <Compile Include="..\..\src\EdgeBar\StreamedGeometry.cs" Link="StreamedGeometry.cs" />
+    <Compile Include="..\..\src\EdgeBar\IslandDecor.cs" Link="IslandDecor.cs" />
+    <Compile Include="..\..\src\EdgeBar\CompactStylePreview.cs" Link="CompactStylePreview.cs" />
+    <Compile Include="..\..\src\EdgeBar\UI.cs" Link="UI.cs" />
+    <Compile Include="..\..\src\EdgeBar\PanelTheme.cs" Link="PanelTheme.cs" />
+    <Compile Include="..\..\src\EdgeBar\TextClarity.cs" Link="TextClarity.cs" />
+    <Compile Include="..\..\src\EdgeBar\SettingsPalette.cs" Link="SettingsPalette.cs" />
+    <Compile Include="..\..\src\EdgeBar\PageToolTips.cs" Link="PageToolTips.cs" />
+    <!-- Which controls show their own hover, so a theme's hover mark leaves them alone (HoverOwnerChecks), with the music
+         controls and their own style. -->
+    <Compile Include="..\..\src\EdgeBar\HoverOwners.cs" Link="HoverOwners.cs" />
+    <Compile Include="..\..\src\EdgeBar\Feedback.cs" Link="Feedback.cs" />
+    <Compile Include="..\..\src\EdgeBar\MusicControls.cs" Link="MusicControls.cs" />
+    <Page Include="..\..\src\EdgeBar\MusicResources.xaml" Link="MusicResources.xaml" />
+    <!-- The notices page's header, row and fade panels (laid out by WPF in NoticePanelTests). -->
+    <Compile Include="..\..\src\EdgeBar\NoticePanels.cs" Link="NoticePanels.cs" />
+    <!-- The forms' row of "重复" and "提醒" (AgendaWrapRowTests). -->
+    <Compile Include="..\..\src\EdgeBar\AgendaWrapRow.cs" Link="AgendaWrapRow.cs" />
+    <!-- The notices' sounds: how a clip and a file are read, and on a machine with an output device, that one plays. -->
+    <Compile Include="..\..\src\EdgeBar\Native\NoticeSoundPlayer.cs" Link="NoticeSoundPlayer.cs" />
+  </ItemGroup>
+</Project>
