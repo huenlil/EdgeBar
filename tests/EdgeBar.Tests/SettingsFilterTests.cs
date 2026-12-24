@@ -30,7 +30,10 @@ internal static class SettingsFilterTests
             && SettingsFilter.Match(catalog, "無痕 移除").Any(h => h.Item.PageId == 7)
             && SettingsFilter.Match(catalog, "liquid 玻璃").Any(h => h.Item.PageId == 8)
             && SettingsFilter.Match(catalog, "edgebar-cli path").Any(h => h.Item.PageId == 20)
-            && SettingsFilter.Match(catalog, "dock 扇形").Any(h => h.Item.PageId is 2 or 11));
+            && SettingsFilter.Match(catalog, "dock 扇形").Any(h => h.Item.PageId is 2 or 11)
+            && SettingsFilter.Match(catalog, "行事曆").Any(h => h.Item.PageId == 23)
+            && SettingsFilter.Match(catalog, "行事历").Any(h => h.Item.PageId == 23)
+            && SettingsFilter.Match(catalog, "workweek").Any(h => h.Item.PageId == 23));
 
         var custom = new SettingsSearchItem[]
         {

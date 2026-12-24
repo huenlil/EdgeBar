@@ -1537,6 +1537,7 @@
   "settingsclock.start_color": "起始颜色",
   "settingsclock.theme_default": "主题默认色",
   "settingsclock.weekday": "星期",
+  "settingsclock.weekday_format": "星期格式",
   "settingscollapsedsize.at_the_bottom_edge_of_the": "已到达屏幕下边缘，不能再向下移动。",
   "settingscollapsedsize.at_the_left_edge_of_the": "已到达屏幕左边缘，不能再向左移动。",
   "settingscollapsedsize.at_the_left_or_right_edge": "贴靠左侧或右侧时，此项决定内容的大小；刘海的宽度随内容自动调整。",

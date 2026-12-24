@@ -1537,6 +1537,7 @@
   "settingsclock.start_color": "Start color",
   "settingsclock.theme_default": "Theme default",
   "settingsclock.weekday": "Weekday",
+  "settingsclock.weekday_format": "Weekday format",
   "settingscollapsedsize.at_the_bottom_edge_of_the": "At the bottom edge of the screen; it cannot move further down.",
   "settingscollapsedsize.at_the_left_edge_of_the": "At the left edge of the screen; it cannot move further left.",
   "settingscollapsedsize.at_the_left_or_right_edge": "At the left or right edge this sets the size of the content; the notch's width follows the content.",

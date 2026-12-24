@@ -107,9 +107,17 @@ public sealed partial class SettingsWindow
         foreach (var text in texts) fit.Children.Add(new BrowserLabel { Text = text, FontSize = 12, Margin = new Thickness(14, 0, 32, 0), Visibility = Visibility.Hidden });
         fit.Children.Add(format);
         Add(Row(Loc.S("settingsclock.date_format"), fit));
+        var weekdayFormat = new StackPanel();
+        weekdayFormat.Children.Add(new Border { Height = 1, Background = UI.Brush(Divider) });
+        weekdayFormat.Children.Add(MusicChoice(Loc.S("settingsclock.weekday_format"), S.ClockWeekdayFormat,
+            [(ClockWeekdayFormat.Default, ClockDates.Weekday(DateTime.Today, ClockWeekdayFormat.Default, Loc.IsEnglish)),
+             (ClockWeekdayFormat.WorkWeek, ClockDates.Weekday(DateTime.Today, ClockWeekdayFormat.WorkWeek, Loc.IsEnglish))],
+            value => { Change(s => s.ClockWeekdayFormat = value); RefreshClockTiles(); }, group: "ClockWeekdayFormat" + compact, onCard: true));
+        weekdayFormat.Visibility = S.ClockWeekday != ClockWeekday.Hidden ? Visibility.Visible : Visibility.Collapsed;
         Add(MusicChoice(Loc.S("settingsclock.weekday"), S.ClockWeekday,
             [(ClockWeekday.Hidden, Loc.S("settingsclock.hidden")), (ClockWeekday.Before, Loc.S("settingsclock.before")), (ClockWeekday.After, Loc.S("settingsclock.after"))],
-            value => { Change(s => s.ClockWeekday = value); RefreshClockTiles(); }, group: "ClockWeekday" + compact, onCard: true));
+            value => { Change(s => s.ClockWeekday = value); weekdayFormat.Visibility = value != ClockWeekday.Hidden ? Visibility.Visible : Visibility.Collapsed; RefreshClockTiles(); }, group: "ClockWeekday" + compact, onCard: true));
+        panel.Children.Add(weekdayFormat);
         return panel;
     }
 

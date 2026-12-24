@@ -57,9 +57,10 @@ internal static class SettingsMigrationTests
         var noDate = SettingsMigrations.Read("""{"AppVersion":"1.3.3","ClockStyle":2}""", new Version(1, 3, 3), out _);
         check("the other clock styles keep their numbers and the date stays off", noDate.ClockStyle == ClockStyle.Digits && !noDate.ClockDate
             && (int)ClockStyle.Digits == 2 && (int)ClockStyle.Rounded == 10);
-        var badDate = SettingsMigrations.Read("""{"AppVersion":"1.3.3","ClockDatePosition":9,"ClockDateFormat":-1,"ClockWeekday":7}""", new Version(1, 3, 3), out _);
+        var badDate = SettingsMigrations.Read("""{"AppVersion":"1.3.3","ClockDatePosition":9,"ClockDateFormat":-1,"ClockWeekday":7,"ClockWeekdayFormat":9}""", new Version(1, 3, 3), out _);
         check("unknown date places and formats fall back to the defaults", badDate.ClockDatePosition == ClockDatePosition.Right
-            && badDate.ClockDateFormat == ClockDateFormat.MonthDaySlash && badDate.ClockWeekday == ClockWeekday.After);
+            && badDate.ClockDateFormat == ClockDateFormat.MonthDaySlash && badDate.ClockWeekday == ClockWeekday.After
+            && badDate.ClockWeekdayFormat == ClockWeekdayFormat.Default);
 
         var sunday = new DateTime(2026, 3, 1);
         check("the date is written in each format, the weekday before, after or not at all",
@@ -72,6 +73,15 @@ internal static class SettingsMigrationTests
             && ClockDates.Text(sunday, ClockDateFormat.MonthDayWords, ClockWeekday.Before, true) == "Sun Mar 1"
             && ClockDates.Text(sunday, ClockDateFormat.YearSlash, ClockWeekday.Hidden, true) == "3/1/2026"
             && ClockDates.Text(sunday, ClockDateFormat.YearWords, ClockWeekday.After, true) == "Mar 1, 2026 Sun");
+        var wednesday = new DateTime(2026, 12, 23);
+        check("the work-week format uses ISO 8601 week and day numbers",
+            ClockDates.Text(wednesday, ClockDateFormat.MonthDaySlash, ClockWeekday.After, false, ClockWeekdayFormat.WorkWeek) == "12/23 WW52.3"
+            && ClockDates.Text(wednesday, ClockDateFormat.MonthDayDash, ClockWeekday.Before, false, ClockWeekdayFormat.WorkWeek) == "WW52.3 12-23"
+            && ClockDates.Text(wednesday, ClockDateFormat.MonthDayWords, ClockWeekday.After, true, ClockWeekdayFormat.WorkWeek) == "Dec 23 WW52.3"
+            && ClockDates.Text(sunday, ClockDateFormat.MonthDaySlash, ClockWeekday.After, false, ClockWeekdayFormat.WorkWeek) == "3/1 WW09.7"
+            && ClockDates.Text(new DateTime(2026, 12, 28), ClockDateFormat.MonthDaySlash, ClockWeekday.After, false, ClockWeekdayFormat.WorkWeek) == "12/28 WW53.1"
+            && ClockDates.Text(new DateTime(2025, 12, 29), ClockDateFormat.MonthDaySlash, ClockWeekday.After, false, ClockWeekdayFormat.WorkWeek) == "12/29 WW01.1"
+            && ClockDates.Text(wednesday, ClockDateFormat.MonthDaySlash, ClockWeekday.Hidden, false, ClockWeekdayFormat.WorkWeek) == "12/23");
         check("a theme file's two-line clock reads as the minimal clock, and numbers are not style names",
             ClockStyles.TryParse("stacked", out var stacked) && stacked == ClockStyle.Minimal && ClockStyles.TryParse("Pixel", out var pixel) && pixel == ClockStyle.Pixel
             && !ClockStyles.TryParse("1", out _) && !ClockStyles.TryParse("11", out _) && !ClockStyles.TryParse("", out _) && !ClockStyles.TryParse("sparkle", out _));

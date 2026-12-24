@@ -164,8 +164,8 @@ public static class SettingsFilter
 
         new(22, "通知", "Notices", "邮箱", "Mailboxes", "邮箱", "Mailboxes", "mail imap email"),
 
-        new(23, "计划", "Planner", "日程与待办", "Events and to-dos", "月历", "Month", "calendar 日历 星期"),
-        new(23, "计划", "Planner", "日程与待办", "Events and to-dos", "日程", "Events", "event 活动 会议"),
+        new(23, "计划", "Planner", "日程与待办", "Events and to-dos", "月历", "Month", "calendar 日历 行事历 行事曆 星期 workweek ww"),
+        new(23, "计划", "Planner", "日程与待办", "Events and to-dos", "日程", "Events", "event 活动 会议 行事历 行事曆"),
         new(23, "计划", "Planner", "日程与待办", "Events and to-dos", "提醒", "Reminders", "reminder 闹钟"),
         new(23, "计划", "Planner", "日程与待办", "Events and to-dos", "待办", "To-dos", "todo task 清单"),
         new(23, "计划", "Planner", "日程与待办", "Events and to-dos", "通知", "Notices", "agenda 提醒"),

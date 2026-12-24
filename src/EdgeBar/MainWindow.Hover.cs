@@ -57,7 +57,7 @@ public partial class MainWindow
         CompactPart.Transfer => new(PanelPage.Clipboard, Files: true),
         CompactPart.Notices => new(PanelPage.Notices),
         CompactPart.Agents => new(PanelPage.Notices),
-        CompactPart.Agenda => new(PanelPage.Agenda),
+        CompactPart.Agenda or CompactPart.Clock => new(PanelPage.Agenda),
         CompactPart.Weather => new(PanelPage.Weather),
         CompactPart.Dock => new(PanelPage.Dock),
         _ => new(null),

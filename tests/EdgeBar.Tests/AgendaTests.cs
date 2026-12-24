@@ -424,6 +424,22 @@ static class AgendaTests
             && AgendaCalendar.OpeningMinute([]) == 8 * 60 && AgendaCalendar.OpeningMinute(book.Segments(D("2026-11-24"))) == 8 * 60
             && AgendaCalendar.OpeningMinute(book.Segments(D("2026-12-01"))) == 6 * 60 && AgendaCalendar.OpeningMinute(book.Segments(D("2026-11-28"))) == 14 * 60
             && AgendaCalendar.OpeningMinute(book.Segments(D("2026-11-27"))) == 0 && AgendaCalendar.OpeningMinute(book.Segments(D("2026-12-02"))) == 0);
+        check("Agenda calendar: ISO 8601 work-week numbers for days and rows",
+            AgendaCalendar.WorkWeekOf(D("2026-12-23")) == 52
+            && AgendaCalendar.WorkWeekOf(D("2026-12-28")) == 53
+            && AgendaCalendar.WorkWeekOf(D("2025-12-29")) == 1
+            && AgendaCalendar.RowWorkWeek(D("2026-12-21")) == 52
+            && AgendaCalendar.RowWorkWeek(D("2026-12-20")) == 52
+            && AgendaCalendar.RowWorkWeek(D("2026-12-28")) == 53
+            && AgendaCalendar.RowWorkWeek(D("2026-12-27")) == 53
+            && AgendaCalendar.RowWorkWeek(D("2025-12-29")) == 1
+            && AgendaCalendar.RowWorkWeek(D("2025-12-28")) == 1
+            && AgendaText.WorkWeek(D("2026-12-23")) == "WW52"
+            && AgendaText.RowWorkWeek(D("2026-12-20")) == "WW52"
+            && AgendaText.WorkWeekDay(D("2026-12-23")) == "WW52.3"
+            && AgendaText.WorkWeekDay(D("2026-03-01")) == "WW09.7"
+            && AgendaText.WorkWeekDay(D("2026-12-28")) == "WW53.1"
+            && AgendaText.WorkWeekDay(D("2025-12-29")) == "WW01.1");
     }
 
     // Date range picker (DatePickerMotion): calendar grid bounds, marker transitions, range bands, validation, and month direction.

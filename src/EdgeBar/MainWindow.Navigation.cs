@@ -30,13 +30,15 @@ public partial class MainWindow
         var agendaView = _hotkeyPage is null && PanelPages.Shown(Settings, PanelPage.Agenda) ? PointerAgendaView() : null;
         var wanted = _hotkeyPage ?? hover ?? (PanelPages.Shown(Settings, PanelPage.Clipboard) && OpensOnTransfer() ? PanelPage.Clipboard : (PanelPage?)null)
             ?? (PanelPages.Shown(Settings, PanelPage.Notices) && (PointerOnNotices() || PointerOnAgents()) ? PanelPage.Notices : (PanelPage?)null)
-            ?? (agendaView is not null ? PanelPage.Agenda : (PanelPage?)null) ?? PanelPages.Opening(Settings.DefaultPage) ?? _page;
+            ?? (agendaView is not null || PanelPages.Shown(Settings, PanelPage.Agenda) && PointerOnClock() ? PanelPage.Agenda : (PanelPage?)null)
+            ?? PanelPages.Opening(Settings.DefaultPage) ?? _page;
         if (wanted == PanelPage.Agenda && agendaView is { } view) OpenAgendaFromStrip(view);
         if (wanted != _page && PanelPages.Shown(Settings, wanted)) SelectPage(wanted, remember: _hotkeyPage is not null);
 #if ENABLE_CLIPBOARD
         if (IsShelfPage && (_shelfStale || ShelfContent.Children.Count > 0 && _shelfDetail is null && !ShelfRowsCurrent(files: true))) RenderShelf();
 #endif
     }
+    private bool PointerOnClock() => PointerOnPart(_compactClock);
     internal void SelectPage(PanelPage page, bool remember = true)
     {
         if (!PanelPages.Shown(Settings, page)) return;

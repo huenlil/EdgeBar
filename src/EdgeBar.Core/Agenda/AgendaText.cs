@@ -11,6 +11,16 @@ public static class AgendaText
 
     public static string Weekday(DayOfWeek day) => Loc.T(ChineseWeekdays[(int)day], EnglishWeekdays[(int)day]);
 
+    public static string WorkWeek(DateOnly day) => $"WW{AgendaCalendar.WorkWeekOf(day):00}";
+
+    public static string RowWorkWeek(DateOnly rowStart) => $"WW{AgendaCalendar.RowWorkWeek(rowStart):00}";
+
+    public static string WorkWeekDay(DateOnly day)
+    {
+        int dow = day.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)day.DayOfWeek;
+        return $"WW{AgendaCalendar.WorkWeekOf(day):00}.{dow}";
+    }
+
     public static string Month(int year, int month) => Loc.T($"{year}年{month}月", $"{EnglishMonthNames[month - 1]} {year}");
 
     public static string Date(DateOnly day, int? yearOf = null) => Date(day, yearOf is { } shown && shown != day.Year);

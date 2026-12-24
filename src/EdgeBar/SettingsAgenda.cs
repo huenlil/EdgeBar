@@ -217,7 +217,7 @@ public sealed partial class SettingsWindow
     private static string ImportedText(AgendaImport taken)
     {
         var parts = new List<string>();
-        if (taken.Events > 0) parts.Add(Loc.T($"{taken.Events} 个日程", Loc.Count(taken.Events, "event", "events")));
+        if (taken.Events > 0) parts.Add(Loc.IsTraditional ? $"{taken.Events} 個行事曆" : Loc.T($"{taken.Events} 个日程", Loc.Count(taken.Events, "event", "events")));
         if (taken.Todos > 0) parts.Add(Loc.T($"{taken.Todos} 条待办", Loc.Count(taken.Todos, "to-do", "to-dos")));
         if (taken.Notes > 0) parts.Add(Loc.T($"{taken.Notes} 天的便签", "notes of " + Loc.Count(taken.Notes, "day", "days")));
         if (Loc.IsEnglish)

@@ -31,6 +31,7 @@ internal sealed partial class PlannerPage : Grid
     private (int Revision, DateOnly Month, DateOnly Day, DateOnly Today, AgendaWeekStart First, double Cell)? _calendarDrawn;
     private sealed record CalendarCell(Action<bool> Select, Action<double> Resize);
     private readonly Dictionary<DateOnly, CalendarCell> _calendarCells = [];
+    private readonly List<Action<double>> _workWeekCells = [];
     private (AgendaWeekStart First, string Language, int LookGen)? _weekdaysDrawn;
     private (string BaseKey, string BlockState)? _blocksFast;
 
@@ -124,6 +125,7 @@ internal sealed partial class PlannerPage : Grid
     {
         _calendarDrawn = null;
         _calendarCells.Clear();
+        _workWeekCells.Clear();
         _weekdaysDrawn = null;
         _blocksFast = null;
         Children.Clear(); RowDefinitions.Clear(); ColumnDefinitions.Clear();
@@ -186,13 +188,18 @@ internal sealed partial class PlannerPage : Grid
     private void FillWeekdays(Grid row, AgendaWeekStart first)
     {
         row.Children.Clear(); row.ColumnDefinitions.Clear();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(AgendaCalendar.WorkWeekWidth) });
+        var ww = AgendaDraw.Words("WW", 10, 18, Look.Tertiary);
+        ww.TextAlignment = TextAlignment.Center;
+        ww.Margin = new Thickness(0, 0, 2, 0);
+        Grid.SetColumn(ww, 0); row.Children.Add(ww);
         var days = AgendaCalendar.Weekdays(first);
         for (int i = 0; i < 7; i++)
         {
             row.ColumnDefinitions.Add(new ColumnDefinition());
             var name = AgendaDraw.Words(Weekday(days[i]), 11, 18, Look.Tertiary);
             name.TextAlignment = TextAlignment.Center;
-            Grid.SetColumn(name, i); row.Children.Add(name);
+            Grid.SetColumn(name, i + 1); row.Children.Add(name);
         }
     }
 
@@ -218,7 +225,7 @@ internal sealed partial class PlannerPage : Grid
             case AgendaLayout.Narrow:
                 _week.Visibility = Visibility.Visible;
                 var first = AgendaCenter.Habits.AgendaWeekStart;
-                Head(_monthHead, Title(AgendaText.Month(_day.Year, _day.Month)), null, AgendaCalendar.WeekStart(_day, first) != AgendaCalendar.WeekStart(today, first), Loc.S("plannerpage.previous_week"), Loc.S("plannerpage.next_week"), -7, true);
+                Head(_monthHead, MonthWeekTitle(first), null, AgendaCalendar.WeekStart(_day, first) != AgendaCalendar.WeekStart(today, first), Loc.S("plannerpage.previous_week"), Loc.S("plannerpage.next_week"), -7, true);
                 ShowCalendar();
                 break;
             default:
@@ -229,9 +236,26 @@ internal sealed partial class PlannerPage : Grid
 
     private InkCentredText Title(string text) => AgendaDraw.Label(text, 15, Look.Primary, FontWeights.SemiBold);
 
+    private FrameworkElement MonthWeekTitle(AgendaWeekStart first)
+    {
+        var title = Title(AgendaText.Month(_day.Year, _day.Month));
+        var rowStart = AgendaCalendar.WeekStart(_day, first);
+        bool currentWeek = Today >= rowStart && Today <= rowStart.AddDays(6);
+        title.Text.Inlines.Add(new System.Windows.Documents.Run(" "));
+        title.Text.Inlines.Add(new System.Windows.Documents.Run(AgendaText.RowWorkWeek(rowStart))
+        {
+            FontSize = 11.5,
+            FontWeight = currentWeek ? FontWeights.SemiBold : FontWeights.Normal,
+            Foreground = UI.Brush(currentWeek ? Look.Accent : Look.Tertiary)
+        });
+        return title;
+    }
+
     private FrameworkElement DayTitle()
     {
         var title = Title(AgendaText.DayTitle(_day, Today));
+        title.Text.Inlines.Add(new System.Windows.Documents.Run(" "));
+        title.Text.Inlines.Add(new System.Windows.Documents.Run(AgendaText.WorkWeekDay(_day)) { FontSize = 11.5, FontWeight = FontWeights.Normal, Foreground = UI.Brush(Look.Tertiary) });
         if (AgendaText.Relative(_day, Today) is { } relative)
         {
             title.Text.Inlines.Add(new System.Windows.Documents.Run(" "));
@@ -405,6 +429,7 @@ internal sealed partial class PlannerPage : Grid
             {
                 foreach (var row in _monthGrid.RowDefinitions) row.Height = new GridLength(_cell);
                 foreach (var cell in _calendarCells.Values) cell.Resize(_cell);
+                foreach (var ww in _workWeekCells) ww(_cell);
             }
             if (prev.Day != _day)
             {
@@ -422,7 +447,9 @@ internal sealed partial class PlannerPage : Grid
     private void ShowMonth(AgendaWeekStart weekStart)
     {
         _calendarCells.Clear();
+        _workWeekCells.Clear();
         _monthGrid.Children.Clear(); _monthGrid.RowDefinitions.Clear(); _monthGrid.ColumnDefinitions.Clear();
+        _monthGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(AgendaCalendar.WorkWeekWidth) });
         for (int i = 0; i < 7; i++) _monthGrid.ColumnDefinitions.Add(new ColumnDefinition());
         for (int i = 0; i < 6; i++) _monthGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(_cell) });
         if (_weekdays is not null)
@@ -431,11 +458,30 @@ internal sealed partial class PlannerPage : Grid
             if (_weekdaysDrawn != weekKey) { FillWeekdays(_weekdays, weekStart); _weekdaysDrawn = weekKey; }
         }
         var first = AgendaCalendar.FirstShown(_month.Year, _month.Month, weekStart);
+        for (int r = 0; r < 6; r++)
+        {
+            var rowStart = first.AddDays(r * 7);
+            bool currentWeek = Today >= rowStart && Today <= rowStart.AddDays(6);
+            var label = AgendaDraw.Words(AgendaText.RowWorkWeek(rowStart), 10, 17, currentWeek ? Look.Accent : Look.Tertiary, currentWeek ? FontWeights.SemiBold : null);
+            label.TextAlignment = TextAlignment.Center;
+            label.VerticalAlignment = VerticalAlignment.Top;
+            label.IsHitTestVisible = false;
+            var slot = new Grid { Children = { label }, IsHitTestVisible = false };
+            void Resize(double rowHeight)
+            {
+                slot.Height = rowHeight;
+                label.Margin = new Thickness(0, 6 + Math.Floor((rowHeight - AgendaCalendar.CellHeight) / 2), 2, 0);
+            }
+            Resize(_cell);
+            _workWeekCells.Add(Resize);
+            Grid.SetRow(slot, r); Grid.SetColumn(slot, 0);
+            _monthGrid.Children.Add(slot);
+        }
         var marks = Book.Marks(first, 42);
         for (int i = 0; i < 42; i++)
         {
             var cell = DayCell(marks[i], marks[i].Day.Month == _month.Month, _cell, week: false);
-            Grid.SetRow(cell, i / 7); Grid.SetColumn(cell, i % 7);
+            Grid.SetRow(cell, i / 7); Grid.SetColumn(cell, (i % 7) + 1);
             _monthGrid.Children.Add(cell);
         }
     }
@@ -443,6 +489,7 @@ internal sealed partial class PlannerPage : Grid
     private void ShowWeek(AgendaWeekStart weekStart)
     {
         _calendarCells.Clear();
+        _workWeekCells.Clear();
         _week.Children.Clear(); _week.ColumnDefinitions.Clear();
         var start = AgendaCalendar.WeekStart(_day, weekStart);
         var marks = Book.Marks(start, 7);

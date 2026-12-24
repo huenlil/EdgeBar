@@ -343,8 +343,11 @@ internal static class CompactLineChecks
                 foreach (bool seconds in new[] { false, true })
                     yield return ($"clock {style} {(h24 ? "24h" : "12h")}{(seconds ? " seconds" : "")}", Clock(style, h24, seconds, null));
             foreach (var position in Enum.GetValues<ClockDatePosition>())
+            {
                 foreach (var format in Enum.GetValues<ClockDateFormat>())
                     yield return ($"clock {style} date {position} {format}", Clock(style, true, false, new ClockDate(position, format, ClockWeekday.After)));
+                yield return ($"clock {style} date {position} workweek", Clock(style, true, false, new ClockDate(position, ClockDateFormat.MonthDaySlash, ClockWeekday.After, ClockWeekdayFormat.WorkWeek)));
+            }
         }
     }
 

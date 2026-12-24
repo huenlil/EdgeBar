@@ -6,9 +6,9 @@ using EdgeBar.Core;
 
 namespace EdgeBar;
 
-internal readonly record struct ClockDate(ClockDatePosition Position, ClockDateFormat Format, ClockWeekday Weekday)
+internal readonly record struct ClockDate(ClockDatePosition Position, ClockDateFormat Format, ClockWeekday Weekday, ClockWeekdayFormat WeekdayFormat = ClockWeekdayFormat.Default)
 {
-    public static ClockDate? Of(AppSettings settings) => settings.ClockDate ? new(settings.ClockDatePosition, settings.ClockDateFormat, settings.ClockWeekday) : null;
+    public static ClockDate? Of(AppSettings settings) => settings.ClockDate ? new(settings.ClockDatePosition, settings.ClockDateFormat, settings.ClockWeekday, settings.ClockWeekdayFormat) : null;
 }
 
 internal sealed class ClockFace : FrameworkElement
@@ -115,7 +115,8 @@ internal sealed class ClockFace : FrameworkElement
 
     private string DateText(DateTime day, ClockDate date)
     {
-        if (Loc.IsEnglish || date.Weekday == ClockWeekday.Hidden || !ChineseFonts.ContainsKey(_style)) return ClockDates.Text(day, date.Format, date.Weekday, Loc.IsEnglish);
+        if (Loc.IsEnglish || date.Weekday == ClockWeekday.Hidden || date.WeekdayFormat == ClockWeekdayFormat.WorkWeek || !ChineseFonts.ContainsKey(_style))
+            return ClockDates.Text(day, date.Format, date.Weekday, Loc.IsEnglish, date.WeekdayFormat);
         string text = ClockDates.Text(day, date.Format, ClockWeekday.Hidden, false), name = day.ToString("ddd", CultureInfo.InvariantCulture).ToUpperInvariant();
         return date.Weekday == ClockWeekday.Before ? name + " " + text : text + " " + name;
     }
@@ -288,9 +289,10 @@ internal sealed class ClockFace : FrameworkElement
         while (i < text.Length)
         {
             if (text[i] == ' ') { x += space; i++; continue; }
+            bool word = drawn && char.IsAsciiLetter(text[i]);
             bool glyphs = drawn && Drawable(text[i]), own = !drawn && text[i] < 0x80;
             int end = i + 1;
-            while (end < text.Length && text[end] != ' ' && (drawn ? Drawable(text[end]) == glyphs : text[end] < 0x80 == own)) end++;
+            while (end < text.Length && text[end] != ' ' && (word || (drawn ? Drawable(text[end]) == glyphs : text[end] < 0x80 == own))) end++;
             string part = text[i..end];
             if (glyphs)
             {

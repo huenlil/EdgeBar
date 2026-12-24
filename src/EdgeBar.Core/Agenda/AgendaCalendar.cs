@@ -4,9 +4,10 @@ public enum AgendaLayout { Wide, Narrow, Short }
 
 public static class AgendaCalendar
 {
-    public const double MonthWidth = 238, CellHeight = 36, MinCellHeight = 30, MaxCellHeight = 50, WeekHeight = 46, MonthGap = 4, MonthHead = 24 + 4 + 18 + MonthGap;
+    public const double WorkWeekWidth = 34;
+    public const double MonthWidth = 238 + WorkWeekWidth, CellHeight = 36, MinCellHeight = 30, MaxCellHeight = 50, WeekHeight = 46, MonthGap = 4, MonthHead = 24 + 4 + 18 + MonthGap;
     public const double WideHeight = MonthHead + 6 * MinCellHeight, NarrowHeight = 24 + 6 + WeekHeight + 6 + 40 + 34;
-    public const double WideWidth = 540, FullWidth = 600, NarrowMonthWidth = 210, Divider = 29, NarrowDivider = 21;
+    public const double WideWidth = 540, FullWidth = 600, NarrowMonthWidth = 210 + WorkWeekWidth, Divider = 29, NarrowDivider = 21;
 
     public static AgendaLayout LayoutFor(double panelWidth, double height)
         => panelWidth >= WideWidth && height >= WideHeight ? AgendaLayout.Wide : height >= NarrowHeight ? AgendaLayout.Narrow : AgendaLayout.Short;
@@ -21,6 +22,10 @@ public static class AgendaCalendar
 
     public static DateOnly WeekStart(DateOnly day, AgendaWeekStart first = AgendaWeekStart.Monday)
         => day.AddDays(-(((int)day.DayOfWeek + (first == AgendaWeekStart.Sunday ? 0 : 6)) % 7));
+
+    public static int WorkWeekOf(DateOnly day) => System.Globalization.ISOWeek.GetWeekOfYear(day.ToDateTime(TimeOnly.MinValue));
+
+    public static int RowWorkWeek(DateOnly rowStart) => WorkWeekOf(rowStart.AddDays(3));
 
     public static IReadOnlyList<DayOfWeek> Weekdays(AgendaWeekStart first = AgendaWeekStart.Monday)
         => [.. Enumerable.Range(first == AgendaWeekStart.Sunday ? 0 : 1, 7).Select(day => (DayOfWeek)(day % 7))];

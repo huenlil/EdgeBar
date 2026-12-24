@@ -134,9 +134,20 @@ public static class ClockStyles
 public enum ClockDatePosition { Right, Left, Above, Below }
 public enum ClockDateFormat { MonthDaySlash, MonthDayDash, MonthDayWords, YearSlash, YearDash, YearWords }
 public enum ClockWeekday { After, Before, Hidden }
+public enum ClockWeekdayFormat { Default, WorkWeek }
 public static class ClockDates
 {
-    public static string Text(DateTime date, ClockDateFormat format, ClockWeekday weekday, bool english)
+    public static string Weekday(DateTime date, ClockWeekdayFormat weekdayFormat, bool english)
+    {
+        if (weekdayFormat == ClockWeekdayFormat.WorkWeek)
+        {
+            int week = System.Globalization.ISOWeek.GetWeekOfYear(date);
+            int dayOfWeek = date.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)date.DayOfWeek;
+            return $"WW{week:00}.{dayOfWeek}";
+        }
+        return english ? date.ToString("ddd", System.Globalization.CultureInfo.InvariantCulture) : (Loc.IsTraditional ? "週" : "周") + "日一二三四五六"[(int)date.DayOfWeek];
+    }
+    public static string Text(DateTime date, ClockDateFormat format, ClockWeekday weekday, bool english, ClockWeekdayFormat weekdayFormat = ClockWeekdayFormat.Default)
     {
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         string day = format switch
@@ -148,8 +159,9 @@ public static class ClockDates
             ClockDateFormat.YearWords => english ? date.ToString("MMM d, yyyy", invariant) : $"{date.Year}年{date.Month}月{date.Day}日",
             _ => date.ToString("M/d", invariant)
         };
-        string name = english ? date.ToString("ddd", invariant) : (Loc.IsTraditional ? "週" : "周") + "日一二三四五六"[(int)date.DayOfWeek];
-        return weekday switch { ClockWeekday.Before => name + " " + day, ClockWeekday.Hidden => day, _ => day + " " + name };
+        if (weekday == ClockWeekday.Hidden) return day;
+        string name = Weekday(date, weekdayFormat, english);
+        return weekday == ClockWeekday.Before ? name + " " + day : day + " " + name;
     }
 }
 public enum ClockColor { White, Amber, Cyan, Pink, Lime, Gradient, Cover, Custom }
@@ -505,6 +517,7 @@ public sealed class AppSettings
     public ClockDatePosition ClockDatePosition { get; set; }
     public ClockDateFormat ClockDateFormat { get; set; }
     public ClockWeekday ClockWeekday { get; set; }
+    public ClockWeekdayFormat ClockWeekdayFormat { get; set; }
     public CompactMusicText MusicText { get; set; }
     public bool MusicTrackNotice { get; set; } = true;
     public bool MusicTrackNoticeInPart { get; set; }
@@ -1032,6 +1045,7 @@ public sealed class AppSettings
         if (!Enum.IsDefined(ClockDatePosition)) ClockDatePosition = ClockDatePosition.Right;
         if (!Enum.IsDefined(ClockDateFormat)) ClockDateFormat = ClockDateFormat.MonthDaySlash;
         if (!Enum.IsDefined(ClockWeekday)) ClockWeekday = ClockWeekday.After;
+        if (!Enum.IsDefined(ClockWeekdayFormat)) ClockWeekdayFormat = ClockWeekdayFormat.Default;
         ClockCustomColor = AppPresets.NormalizeColor(ClockCustomColor) is { Length: > 0 } custom ? custom : ClockColors.DefaultCustom;
         var stops = (ClockGradient ?? []).Select(AppPresets.NormalizeColor).ToList();
         ClockGradient = stops.Count == 3 && stops.All(stop => stop.Length > 0) ? stops : [.. ClockColors.Sunset];
