@@ -115,7 +115,7 @@ internal sealed class ClockFace : FrameworkElement
 
     private string DateText(DateTime day, ClockDate date)
     {
-        if (Loc.IsEnglish || date.Weekday == ClockWeekday.Hidden || date.WeekdayFormat == ClockWeekdayFormat.WorkWeek || !ChineseFonts.ContainsKey(_style))
+        if (Loc.IsEnglish || date.Format == ClockDateFormat.WorkWeek || date.Weekday == ClockWeekday.Hidden || date.WeekdayFormat == ClockWeekdayFormat.WorkWeek || !ChineseFonts.ContainsKey(_style))
             return ClockDates.Text(day, date.Format, date.Weekday, Loc.IsEnglish, date.WeekdayFormat);
         string text = ClockDates.Text(day, date.Format, ClockWeekday.Hidden, false), name = day.ToString("ddd", CultureInfo.InvariantCulture).ToUpperInvariant();
         return date.Weekday == ClockWeekday.Before ? name + " " + text : text + " " + name;
@@ -189,7 +189,7 @@ internal sealed class ClockFace : FrameworkElement
         double timeMiddle = above ? top + dateInk + gap + timeInk / 2 : top + timeInk / 2;
         double dateMiddle2 = above ? top + dateInk / 2 : top + timeInk + gap + dateInk / 2;
         double timeWide = TimeLine(null, time, 0, paint, k, timeMiddle), dateWide = DateLine(null, text, 0, paint, dateInk, dateMiddle2);
-        double timeReal = _style is ClockStyle.Dots or ClockStyle.Pixel or ClockStyle.Segment ? timeInk : DigitsInk(MainRun("0", k)).Height, dateReal = Math.Max(dateInk, _dateExtent);
+        double timeReal = _style is ClockStyle.Dots or ClockStyle.Pixel or ClockStyle.Segment ? timeInk : DigitsInk(MainRun("0", k)).Height, dateReal = _dateExtent > 0 ? _dateExtent : dateInk;
         double upper = Math.Min(timeMiddle - timeReal / 2, dateMiddle2 - dateReal / 2), lower = Math.Max(timeMiddle + timeReal / 2, dateMiddle2 + dateReal / 2);
         double shift = middle - (upper + lower) / 2;
         timeMiddle += shift; dateMiddle2 += shift;
@@ -283,7 +283,7 @@ internal sealed class ClockFace : FrameworkElement
         if (dim) { letters = paint.Clone(); letters.Opacity = DateOpacity; letters.Freeze(); }
         bool drawn = _style is ClockStyle.Dots or ClockStyle.Pixel or ClockStyle.Segment;
         var (face, spacing) = DateFace();
-        _dateExtent = ink;
+        _dateExtent = 0;
         double start = x, pad = drawn ? ink * .15 : 0, space = ink * .5, other = drawn ? .8 : face.Equals(Plain) ? 1 : .88;
         int i = 0;
         while (i < text.Length)
@@ -296,6 +296,7 @@ internal sealed class ClockFace : FrameworkElement
             string part = text[i..end];
             if (glyphs)
             {
+                _dateExtent = Math.Max(_dateExtent, ink);
                 if (i > 0 && text[i - 1] != ' ') x += pad;
                 if (i == 0) x -= DrawnLead(part[0], ink) - DrawnLead('0', ink);
                 if (dim) dc!.PushOpacity(DateOpacity);

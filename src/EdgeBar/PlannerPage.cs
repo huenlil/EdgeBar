@@ -185,19 +185,22 @@ internal sealed partial class PlannerPage : Grid
         return grid;
     }
 
+    private static bool IsWeekend(DayOfWeek day) => day is DayOfWeek.Saturday or DayOfWeek.Sunday;
+    private string WeekendColor(double opacity = 1)
+    {
+        string color = Look.Hex("danger");
+        return opacity >= 1 || Look.HighContrast ? color : AgendaDraw.Tint(color, opacity);
+    }
+
     private void FillWeekdays(Grid row, AgendaWeekStart first)
     {
         row.Children.Clear(); row.ColumnDefinitions.Clear();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(AgendaCalendar.WorkWeekWidth) });
-        var ww = AgendaDraw.Words("WW", 10, 18, Look.Tertiary);
-        ww.TextAlignment = TextAlignment.Center;
-        ww.Margin = new Thickness(0, 0, 2, 0);
-        Grid.SetColumn(ww, 0); row.Children.Add(ww);
         var days = AgendaCalendar.Weekdays(first);
         for (int i = 0; i < 7; i++)
         {
             row.ColumnDefinitions.Add(new ColumnDefinition());
-            var name = AgendaDraw.Words(Weekday(days[i]), 11, 18, Look.Tertiary);
+            var name = AgendaDraw.Words(Weekday(days[i]), 11, 18, IsWeekend(days[i]) ? WeekendColor(.8) : Look.Tertiary);
             name.TextAlignment = TextAlignment.Center;
             Grid.SetColumn(name, i + 1); row.Children.Add(name);
         }
@@ -505,16 +508,17 @@ internal sealed partial class PlannerPage : Grid
     private FrameworkElement DayCell(AgendaDayMark mark, bool inMonth, double height, bool week)
     {
         var day = mark.Day;
-        bool chosen = day == _day, today = day == Today;
+        bool chosen = day == _day, today = day == Today, weekend = IsWeekend(day.DayOfWeek);
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
         if (week)
         {
-            var name = AgendaDraw.Words(Weekday(day.DayOfWeek), 10.5, 14, Look.Tertiary);
+            var name = AgendaDraw.Words(Weekday(day.DayOfWeek), 10.5, 14, weekend ? WeekendColor(.8) : Look.Tertiary);
             name.TextAlignment = TextAlignment.Center;
             stack.Children.Add(name);
             stack.Margin = new Thickness(0, 3 - DayInset.Top, 0, 0);
         }
-        var figure = AgendaDraw.Words(day.Day.ToString(CultureInfo.InvariantCulture), 12.5, 17, today ? Look.Accent : inMonth ? Look.Primary : Look.Tertiary, today ? FontWeights.Bold : null);
+        string color = today ? Look.Accent : weekend ? (inMonth ? WeekendColor() : Look.HighContrast ? Look.Tertiary : WeekendColor(.45)) : inMonth ? Look.Primary : Look.Tertiary;
+        var figure = AgendaDraw.Words(day.Day.ToString(CultureInfo.InvariantCulture), 12.5, 17, color, today ? FontWeights.Bold : null);
         figure.TextAlignment = TextAlignment.Center;
         stack.Children.Add(figure);
         var marks = new StackPanel { Orientation = Orientation.Horizontal, Height = 5, Margin = new Thickness(0, 2, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };

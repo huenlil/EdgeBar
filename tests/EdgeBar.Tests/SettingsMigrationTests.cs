@@ -81,7 +81,12 @@ internal static class SettingsMigrationTests
             && ClockDates.Text(sunday, ClockDateFormat.MonthDaySlash, ClockWeekday.After, false, ClockWeekdayFormat.WorkWeek) == "3/1 WW09.7"
             && ClockDates.Text(new DateTime(2026, 12, 28), ClockDateFormat.MonthDaySlash, ClockWeekday.After, false, ClockWeekdayFormat.WorkWeek) == "12/28 WW53.1"
             && ClockDates.Text(new DateTime(2025, 12, 29), ClockDateFormat.MonthDaySlash, ClockWeekday.After, false, ClockWeekdayFormat.WorkWeek) == "12/29 WW01.1"
-            && ClockDates.Text(wednesday, ClockDateFormat.MonthDaySlash, ClockWeekday.Hidden, false, ClockWeekdayFormat.WorkWeek) == "12/23");
+            && ClockDates.Text(wednesday, ClockDateFormat.MonthDaySlash, ClockWeekday.Hidden, false, ClockWeekdayFormat.WorkWeek) == "12/23"
+            && ClockDates.Text(wednesday, ClockDateFormat.WorkWeek, ClockWeekday.After, false) == "WW52.3"
+            && ClockDates.Text(wednesday, ClockDateFormat.WorkWeek, ClockWeekday.Before, true) == "WW52.3"
+            && ClockDates.Text(wednesday, ClockDateFormat.WorkWeek, ClockWeekday.Hidden, false) == "WW52.3"
+            && ClockDates.Text(sunday, ClockDateFormat.WorkWeek, ClockWeekday.After, false) == "WW09.7"
+            && ClockDates.Text(new DateTime(2026, 12, 28), ClockDateFormat.WorkWeek, ClockWeekday.After, true) == "WW53.1");
         check("a theme file's two-line clock reads as the minimal clock, and numbers are not style names",
             ClockStyles.TryParse("stacked", out var stacked) && stacked == ClockStyle.Minimal && ClockStyles.TryParse("Pixel", out var pixel) && pixel == ClockStyle.Pixel
             && !ClockStyles.TryParse("1", out _) && !ClockStyles.TryParse("11", out _) && !ClockStyles.TryParse("", out _) && !ClockStyles.TryParse("sparkle", out _));

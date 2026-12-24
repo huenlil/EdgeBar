@@ -97,12 +97,20 @@ public sealed partial class SettingsWindow
             value => { Change(s => s.ClockDatePosition = value); RefreshClockTiles(); }, group: "ClockDatePosition" + compact, onCard: true));
         var formats = Enum.GetValues<ClockDateFormat>();
         var texts = formats.Select(f => ClockDates.Text(DateTime.Today, f, ClockWeekday.Hidden, Loc.IsEnglish)).ToList();
+        var weekdaySection = new StackPanel();
         var format = new ComboBox { Style = (Style)FindResource("SettingsCombo"), HorizontalContentAlignment = HorizontalAlignment.Center,
             ItemsSource = texts, SelectedIndex = Array.IndexOf(formats, S.ClockDateFormat) };
         format.ApplyTemplate();
         if (format.Template.FindName("Selection", format) is ContentPresenter selection) { selection.Margin = new Thickness(10, 0, 28, 0); selection.RenderTransform = Transform.Identity; }
         AutomationProperties.SetName(format, Loc.S("settingsclock.date_format")); PopupMotion.Attach(format);
-        format.SelectionChanged += (_, _) => { if (format.SelectedIndex >= 0) { Change(s => s.ClockDateFormat = formats[format.SelectedIndex]); RefreshClockTiles(); } };
+        format.SelectionChanged += (_, _) =>
+        {
+            if (format.SelectedIndex < 0) return;
+            var selected = formats[format.SelectedIndex];
+            Change(s => s.ClockDateFormat = selected);
+            weekdaySection.Visibility = selected == ClockDateFormat.WorkWeek ? Visibility.Collapsed : Visibility.Visible;
+            RefreshClockTiles();
+        };
         var fit = new Grid();
         foreach (var text in texts) fit.Children.Add(new BrowserLabel { Text = text, FontSize = 12, Margin = new Thickness(14, 0, 32, 0), Visibility = Visibility.Hidden });
         fit.Children.Add(format);
@@ -114,10 +122,13 @@ public sealed partial class SettingsWindow
              (ClockWeekdayFormat.WorkWeek, ClockDates.Weekday(DateTime.Today, ClockWeekdayFormat.WorkWeek, Loc.IsEnglish))],
             value => { Change(s => s.ClockWeekdayFormat = value); RefreshClockTiles(); }, group: "ClockWeekdayFormat" + compact, onCard: true));
         weekdayFormat.Visibility = S.ClockWeekday != ClockWeekday.Hidden ? Visibility.Visible : Visibility.Collapsed;
-        Add(MusicChoice(Loc.S("settingsclock.weekday"), S.ClockWeekday,
+        weekdaySection.Children.Add(new Border { Height = 1, Background = UI.Brush(Divider) });
+        weekdaySection.Children.Add(MusicChoice(Loc.S("settingsclock.weekday"), S.ClockWeekday,
             [(ClockWeekday.Hidden, Loc.S("settingsclock.hidden")), (ClockWeekday.Before, Loc.S("settingsclock.before")), (ClockWeekday.After, Loc.S("settingsclock.after"))],
             value => { Change(s => s.ClockWeekday = value); weekdayFormat.Visibility = value != ClockWeekday.Hidden ? Visibility.Visible : Visibility.Collapsed; RefreshClockTiles(); }, group: "ClockWeekday" + compact, onCard: true));
-        panel.Children.Add(weekdayFormat);
+        weekdaySection.Children.Add(weekdayFormat);
+        weekdaySection.Visibility = S.ClockDateFormat == ClockDateFormat.WorkWeek ? Visibility.Collapsed : Visibility.Visible;
+        panel.Children.Add(weekdaySection);
         return panel;
     }
 

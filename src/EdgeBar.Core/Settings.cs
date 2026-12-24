@@ -132,7 +132,7 @@ public static class ClockStyles
     }
 }
 public enum ClockDatePosition { Right, Left, Above, Below }
-public enum ClockDateFormat { MonthDaySlash, MonthDayDash, MonthDayWords, YearSlash, YearDash, YearWords }
+public enum ClockDateFormat { MonthDaySlash, MonthDayDash, MonthDayWords, YearSlash, YearDash, YearWords, WorkWeek }
 public enum ClockWeekday { After, Before, Hidden }
 public enum ClockWeekdayFormat { Default, WorkWeek }
 public static class ClockDates
@@ -149,6 +149,7 @@ public static class ClockDates
     }
     public static string Text(DateTime date, ClockDateFormat format, ClockWeekday weekday, bool english, ClockWeekdayFormat weekdayFormat = ClockWeekdayFormat.Default)
     {
+        if (format == ClockDateFormat.WorkWeek) return Weekday(date, ClockWeekdayFormat.WorkWeek, english);
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         string day = format switch
         {
