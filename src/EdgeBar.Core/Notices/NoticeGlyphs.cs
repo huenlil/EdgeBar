@@ -118,28 +118,36 @@ public static class NoticeGlyphs
 
     public static bool IsWebApp(string appKey) => appKey.Contains("_crx_", StringComparison.OrdinalIgnoreCase);
 
-    private static readonly (NoticeGlyph Glyph, string[] Words)[] AppRules =
-    [
-        (NoticeGlyph.Phone, ["yourphone", "phonelink", "phone link", "crossdevice", "手机连接", "=phone"]),
-        (NoticeGlyph.Assistant, ["claude", "chatgpt", "openai", "copilot", "gemini", "codex", "deepseek", "assistant", "助手", "doubao", "豆包", "通义", "qwen", "kimi", "grok", "=ai", "=agent"]),
-        (NoticeGlyph.Build, ["github", "gitlab", "jenkins", "devops", "pipeline", "buildkite", "teamcity", "=ci", "=build", "构建"]),
-        (NoticeGlyph.Code, ["vscode", "visual studio", "visualstudio", "jetbrains", "intellij", "pycharm", "webstorm", "=rider", "sublime", "notepad++", "cursor", "=code", "=idea", "=vim", "=nvim", "=emacs", "=zed"]),
-        (NoticeGlyph.Terminal, ["terminal", "powershell", "pwsh", "console", "终端", "命令提示符", "=cmd", "=bash", "=zsh", "=shell", "=ssh", "=wsl", "edgebar-notify"]),
-        (NoticeGlyph.Mail, ["outlook", "thunderbird", "gmail", "邮件", "邮箱", "=mail", "=email"]),
-        (NoticeGlyph.Calendar, ["calendar", "日历", "日程"]),
-        (NoticeGlyph.Music, ["spotify", "music", "网易云", "音乐", "foobar", "kugou", "酷狗", "kuwo", "酷我", "itunes"]),
-        (NoticeGlyph.Video, ["video", "bilibili", "哔哩", "potplayer", "youtube", "视频", "netflix", "movies", "影音", "iqiyi", "爱奇艺", "youku", "优酷", "=vlc", "=obs"]),
-        (NoticeGlyph.Chat, ["telegram", "slack", "teams", "discord", "whatsapp", "messenger", "skype", "zoom", "chat", "消息", "=signal", "=line"]),
-        (NoticeGlyph.Game, ["steam", "epicgames", "epic games", "xbox", "game", "游戏", "battle.net", "ubisoft", "=riot", "=gog"]),
-        (NoticeGlyph.Cloud, ["onedrive", "dropbox", "icloud", "网盘", "netdisk", "nutstore", "坚果云", "cloud", "=drive"]),
-        (NoticeGlyph.Browser, ["chrome", "msedge", "firefox", "browser", "浏览器", "=opera", "brave", "vivaldi", "safari", "_crx_", "=edge"]),
-        (NoticeGlyph.Security, ["defender", "security", "安全", "antivirus", "huorong", "火绒", "=360"]),
-        (NoticeGlyph.Download, ["download", "下载", "迅雷", "torrent", "=idm"]),
-        (NoticeGlyph.Update, ["windowsupdate", "updater", "更新"]),
-        (NoticeGlyph.Network, ["network", "wifi", "wi-fi", "网络", "=vpn", "clash"]),
-        (NoticeGlyph.Battery, ["battery", "电池", "电源"]),
-        (NoticeGlyph.System, ["explorer", "settings", "设置", "系统", "systemtoast"]),
-    ];
+    private static readonly (NoticeGlyph Glyph, string[] Words)[] AppRules = BuildAppRules();
+    private static (NoticeGlyph Glyph, string[] Words)[] BuildAppRules()
+    {
+        (NoticeGlyph Glyph, string Key)[] groups =
+        [
+            (NoticeGlyph.Phone, "noticeglyphs.rules.phone"),
+            (NoticeGlyph.Assistant, "noticeglyphs.rules.assistant"),
+            (NoticeGlyph.Build, "noticeglyphs.rules.build"),
+            (NoticeGlyph.Code, "noticeglyphs.rules.code"),
+            (NoticeGlyph.Terminal, "noticeglyphs.rules.terminal"),
+            (NoticeGlyph.Mail, "noticeglyphs.rules.mail"),
+            (NoticeGlyph.Calendar, "noticeglyphs.rules.calendar"),
+            (NoticeGlyph.Music, "noticeglyphs.rules.music"),
+            (NoticeGlyph.Video, "noticeglyphs.rules.video"),
+            (NoticeGlyph.Chat, "noticeglyphs.rules.chat"),
+            (NoticeGlyph.Game, "noticeglyphs.rules.game"),
+            (NoticeGlyph.Cloud, "noticeglyphs.rules.cloud"),
+            (NoticeGlyph.Browser, "noticeglyphs.rules.browser"),
+            (NoticeGlyph.Security, "noticeglyphs.rules.security"),
+            (NoticeGlyph.Download, "noticeglyphs.rules.download"),
+            (NoticeGlyph.Update, "noticeglyphs.rules.update"),
+            (NoticeGlyph.Network, "noticeglyphs.rules.network"),
+            (NoticeGlyph.Battery, "noticeglyphs.rules.battery"),
+            (NoticeGlyph.System, "noticeglyphs.rules.system"),
+        ];
+        return groups.Select(group => (group.Glyph, Loc.AllValues(group.Key)
+            .SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray())).ToArray();
+    }
 
     public static NoticeGlyph? App(string appKey, string appName, NoticeOrigin origin = NoticeOrigin.Windows)
     {

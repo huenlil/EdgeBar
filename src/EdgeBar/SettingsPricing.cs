@@ -137,9 +137,10 @@ public sealed partial class SettingsWindow
         }
         int total = _priceRows.Length;
         if (_priceCount is not null)
-            _priceCount.Text = query.Length == 0
-                ? Loc.T($"{total} 个模型", Loc.Count(total, "model", "models"))
-                : Loc.T($"{rows.Count} / {total} 个模型", $"{rows.Count} / " + Loc.Count(total, "model", "models"));
+        {
+            string totalText = total == 1 ? Loc.S("settingspricing.model_count_one") : Loc.S("settingspricing.model_count", total);
+            _priceCount.Text = query.Length == 0 ? totalText : $"{rows.Count} / {totalText}";
+        }
     }
     private static void UpdatePriceMatches(ObservableCollection<PriceRow> rows, IEnumerable<PriceRow> matches)
     {
@@ -203,7 +204,7 @@ public sealed partial class SettingsWindow
                 var text=input.Text.Trim();
                 if(text.Length==0&&name!=values[0].Name&&name!=values[1].Name){prices.Add(null);continue;}
                 if(!decimal.TryParse(text,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var value)||value<0||value>1_000_000_000m)
-                {error.Text=Loc.T(name+"单价必须为零或正数。", "The "+name.ToLowerInvariant()+" price must be zero or a positive number.");error.Visibility=Visibility.Visible;return false;}
+                {error.Text=Loc.S("settingspricing.price_must_be_non_negative", Loc.IsEnglish ? name.ToLowerInvariant() : name);error.Visibility=Visibility.Visible;return false;}
                 prices.Add(value/1_000_000m);
             }
             var next=new TokenPrices(prices[0]!.Value,prices[1]!.Value,prices[2],prices[3],prices[4]);

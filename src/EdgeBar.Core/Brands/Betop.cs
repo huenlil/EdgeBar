@@ -82,6 +82,11 @@ public static class Betop
         return new BatteryRead(level switch { 0 => 0, 1 => 50, 2 => 80, _ => 100 }, Accuracy: BatteryAccuracy.Steps);
     });
 
+    private static readonly string[] NameMarkers = Loc.AllValues("brands.betop_names")
+        .SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
     private static bool Takes(HidShape shape)
     {
         bool primary = shape.Vendor == Vendor;
@@ -94,8 +99,7 @@ public static class Betop
             return shape.Usage == 2 && shape.InputLength == 24 && shape.InputIds.Contains(4);
         return shape.Usage == 3 && shape.InputLength >= 5 && shape.Product != Kunpeng20Elite
             && (primary || ScrambledProducts.Contains(shape.Product) || PlainProducts.Contains(shape.Product)
-                || shape.Name.Contains("BETOP", StringComparison.OrdinalIgnoreCase)
-                || shape.Name.Contains("BEITONG", StringComparison.OrdinalIgnoreCase) || shape.Name.Contains("北通"));
+                || NameMarkers.Any(marker => shape.Name.Contains(marker, StringComparison.OrdinalIgnoreCase)));
     }
 
     private static IReadOnlyList<BrandWay> Ways(HidShape shape)

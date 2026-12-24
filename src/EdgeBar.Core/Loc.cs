@@ -52,6 +52,13 @@ public static partial class Loc
     internal static IReadOnlyDictionary<string, string> Catalog(string language)
         => Catalogs.TryGetValue(Normalize(language), out var table) ? table : Catalogs[English];
 
+    internal static IEnumerable<string> AllValues(string key)
+    {
+        foreach (var catalog in Catalogs.Values)
+            if (catalog.TryGetValue(key, out var value) && value.Length > 0)
+                yield return value;
+    }
+
     public static string S(string key)
     {
         if (Catalogs.TryGetValue(_language, out var current) && current.TryGetValue(key, out var value)) return value;

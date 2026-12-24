@@ -317,7 +317,6 @@ public static class WeatherAggregator
             FetchedAt = anchor.ToLocalTime(),
             TimeZoneId = zone ?? "",
             UtcOffsetMinutes = (int)localStart.Offset.TotalMinutes,
-            // 结构化对象直接赋值：来源层的 nullable 契约原样带进快照，不再拍平成哨兵数组。
             Current = current,
             Air = air,
             Hours = [.. hourList],

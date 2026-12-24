@@ -232,21 +232,30 @@ public static partial class Devices
         _ => null
     };
 
-    private static readonly (string Word, DeviceKind Kind)[] Words =
-    [
-        ("airpods", DeviceKind.Earbuds), ("buds", DeviceKind.Earbuds), ("earbud", DeviceKind.Earbuds), ("enco", DeviceKind.Earbuds), ("freebuds", DeviceKind.Earbuds),
-        ("耳塞", DeviceKind.Earbuds), ("真无线", DeviceKind.Earbuds), ("tws", DeviceKind.Earbuds), ("powerbeats", DeviceKind.Earbuds), ("wf-", DeviceKind.Earbuds),
-        ("headset", DeviceKind.Headphones), ("headphone", DeviceKind.Headphones), ("耳机", DeviceKind.Headphones), ("wh-", DeviceKind.Headphones), ("arctis", DeviceKind.Headphones),
-        ("cloud", DeviceKind.Headphones), ("bose", DeviceKind.Headphones), (" qc", DeviceKind.Headphones), ("void", DeviceKind.Headphones), ("kraken", DeviceKind.Headphones),
-        ("keyboard", DeviceKind.Keyboard), ("键盘", DeviceKind.Keyboard), ("kbd", DeviceKind.Keyboard), (" keys", DeviceKind.Keyboard),
-        ("blackwidow", DeviceKind.Keyboard), ("deathstalker", DeviceKind.Keyboard),
-        ("mouse", DeviceKind.Mouse), ("鼠标", DeviceKind.Mouse), ("trackball", DeviceKind.Mouse), ("mx master", DeviceKind.Mouse), ("mx anywhere", DeviceKind.Mouse),
-        ("blackshark", DeviceKind.Headphones), ("barracuda", DeviceKind.Headphones), ("g733", DeviceKind.Headphones),
-        ("controller", DeviceKind.Controller), ("gamepad", DeviceKind.Controller), ("手柄", DeviceKind.Controller), ("dualsense", DeviceKind.Controller),
-        ("dualshock", DeviceKind.Controller), ("xbox", DeviceKind.Controller), ("joy-con", DeviceKind.Controller), ("pro controller", DeviceKind.Controller),
-        (" pen ", DeviceKind.Pen), ("手写笔", DeviceKind.Pen), ("触控笔", DeviceKind.Pen), ("stylus", DeviceKind.Pen), ("pencil", DeviceKind.Pen),
-        ("speaker", DeviceKind.Speaker), ("音箱", DeviceKind.Speaker), ("soundlink", DeviceKind.Speaker), ("jbl flip", DeviceKind.Speaker), ("jbl charge", DeviceKind.Speaker),
-    ];
+    private static readonly (string Word, DeviceKind Kind)[] Words = BuildWords();
+    private static (string Word, DeviceKind Kind)[] BuildWords()
+    {
+        (string Key, DeviceKind Kind)[] groups =
+        [
+            ("devices.keywords.earbuds", DeviceKind.Earbuds),
+            ("devices.keywords.headphones", DeviceKind.Headphones),
+            ("devices.keywords.keyboard", DeviceKind.Keyboard),
+            ("devices.keywords.mouse", DeviceKind.Mouse),
+            ("devices.keywords.controller", DeviceKind.Controller),
+            ("devices.keywords.pen", DeviceKind.Pen),
+            ("devices.keywords.speaker", DeviceKind.Speaker),
+        ];
+        var list = new List<(string, DeviceKind)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (key, kind) in groups)
+            foreach (var entry in Loc.AllValues(key))
+                foreach (var word in entry.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var normalized = word.ToLowerInvariant();
+                    if (seen.Add(normalized)) list.Add((normalized, kind));
+                }
+        return [.. list];
+    }
 
     public static DeviceKind? Named(string? name)
     {
@@ -331,7 +340,13 @@ public static partial class Devices
         return unknown;
     }
 
-    private static readonly string[] PhoneSuffixes = ["5g", "4g", "lte", "5ge", "nr", "dualsim", "双卡", "双卡双待"];
+    private static readonly string[] PhoneSuffixes = BuildPhoneSuffixes();
+    private static string[] BuildPhoneSuffixes() => Loc.AllValues("devices.phone_suffixes")
+        .SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        .Select(PhoneName)
+        .Where(suffix => suffix.Length > 0)
+        .Distinct(StringComparer.Ordinal)
+        .ToArray();
 
     public static bool SamePhone(string? a, string? b)
     {

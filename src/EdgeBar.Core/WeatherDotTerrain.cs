@@ -688,7 +688,7 @@ public static class WeatherTerrainAnalyzer
         for (int i = 1; i < levels.Length; i++)
         {
             string level = levels[i];
-            // Mainland locations can start with a street or district. Xiaomi may omit the 市 suffix.
+            // Mainland locations can start with a street or district.
             bool parentCity = level.EndsWith('市') || (levels[^1] == "中国" && levels.Length >= 4 && i == levels.Length - 3);
             if (parentCity || level is "北京" or "上海" or "天津" or "重庆" or "香港特别行政区" or "澳门特别行政区"
                 or "西藏自治区" or "青海省" or "贵州省" or "北海道" or "夏威夷州" or "冰岛" or "格陵兰"

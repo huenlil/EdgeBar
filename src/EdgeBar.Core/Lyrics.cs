@@ -240,10 +240,14 @@ public sealed partial record Lyrics(IReadOnlyList<LyricLine> Lines, bool Synced,
         }
         return words.Count > 0 ? words : null;
     }
+    private static readonly string[][] InstrumentalNotices = Loc.AllValues("lyrics.instrumental_notice")
+        .Select(value => value.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        .Where(parts => parts.Length > 0)
+        .ToArray();
     private static bool InstrumentalNotice(IEnumerable<string> lines)
     {
         var texts = lines.Select(text => text.Trim()).Where(text => text.Length > 0).ToArray();
-        static bool Notice(string text) => text.Contains("纯音乐", StringComparison.Ordinal) && text.Contains("欣赏", StringComparison.Ordinal);
+        static bool Notice(string text) => InstrumentalNotices.Any(parts => parts.All(part => text.Contains(part, StringComparison.Ordinal)));
         return texts.Any(Notice) && texts.All(text => Notice(text) || CreditRegex().IsMatch(text));
     }
     private static int TrimmedLength(string text)
@@ -465,10 +469,16 @@ public sealed partial class LyricsService : IDisposable
 
     private readonly record struct Fit(int Title, int Artists, double Gap);
     [GeneratedRegex(@"[\s\p{P}\p{S}]")] private static partial Regex NormalizeRegex();
-    [GeneratedRegex(@"伴奏|纯音乐|instrumental|karaoke|off\s*vocal", RegexOptions.IgnoreCase)] private static partial Regex WordlessRegex();
+    private static string Alternation(string key) => string.Join("|", Loc.AllValues(key)
+        .SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .Select(word => Regex.Escape(word).Replace(@"\ ", @"\s*")));
+    private static readonly Regex WordlessPattern = new(Alternation("lyrics.wordless_words"), RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static Regex WordlessRegex() => WordlessPattern;
     [GeneratedRegex(@"\s*(?:\([^()]*\)|（[^（）]*）|\[[^\[\]]*\]|【[^【】]*】)\s*$")] private static partial Regex TrailingNoteRegex();
     [GeneratedRegex(@"\s+(?:feat\.?|ft\.|featuring)\s.*$", RegexOptions.IgnoreCase)] private static partial Regex FeaturedNoteRegex();
-    [GeneratedRegex(@"\s[-–—]\s.*(?:remaster|live|version|edit|mix|mono|stereo|acoustic|版|现场|重制)[^-–—]*$", RegexOptions.IgnoreCase)] private static partial Regex VersionNoteRegex();
+    private static readonly Regex VersionNotePattern = new(@"\s[-–—]\s.*(?:" + Alternation("lyrics.version_words") + @")[^-–—]*$", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static Regex VersionNoteRegex() => VersionNotePattern;
     [GeneratedRegex(@"\s*(?:[/、,，&;；]|\s(?:feat\.?|ft\.|featuring)\s)\s*", RegexOptions.IgnoreCase)] private static partial Regex ArtistSplitRegex();
     private static string BareTitle(string title)
     {

@@ -33,7 +33,7 @@ public static class KeychronMice
     };
     private static readonly (string Brand, string Prefix, string Name, int Vendor, int Product, int Page, int? Cable)[] Partners =
     [
-        ("JD Jingzao mouse", "jingzao", "京东京造 JZM5", 0x362D, 0xD107, 0x008C, null),
+        ("JD Jingzao mouse", "jingzao", "brands.jingzao_jzm5", 0x362D, 0xD107, 0x008C, null),
         ("RIDLAG mouse", "ridlag", "RIDLAG Owl X 8K", 0x362D, 0xFF09, 0xFFC1, null),
         ("Motospeed mouse", "motospeed", "Motospeed X6", 0x0BDA, 0xFFE0, 0xFFC1, null),
         ("Machenike 8K mouse", "machenike", L7MixName, 0x0BDA, 0xFFE6, 0xFFC1, L7MixCable),
@@ -51,7 +51,7 @@ public static class KeychronMice
             shape => shape.Vendor == partner.Vendor && (shape.Product == partner.Product || shape.Product == partner.Cable && shape.Interface == 2)
                 && MouseShapes.Collection(shape, partner.Page, 0x01) && shape.InputLength >= 21,
             _ => [new BrandWay(partner.Prefix + ".status", WayTransport.Output, Request(), Battery) { TimeoutMs = 500 }])
-        { Kind = _ => DeviceKind.Mouse, Prefix = partner.Prefix, DisplayName = _ => partner.Name }),
+        { Kind = _ => DeviceKind.Mouse, Prefix = partner.Prefix, DisplayName = _ => partner.Name.StartsWith("brands.", StringComparison.Ordinal) ? Loc.S(partner.Name) : partner.Name }),
         new("VGN mouse", shape => shape.Vendor == 0x391D && (VgnReceivers.Contains(shape.Product) || shape.Interface == 2 && VgnCables.ContainsKey(shape.Product))
             && MouseShapes.Collection(shape, 0xFFC1, 0x01) && shape.InputLength >= 21,
             _ => [new BrandWay("vgn.b3", WayTransport.Output, Request(), Battery) { TimeoutMs = 500 }])

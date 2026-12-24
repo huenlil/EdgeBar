@@ -21,7 +21,7 @@ internal static class WeatherData
         public string KeyFor(City city) => CacheKey(city, Schedule.SourceFor(city));
     }
     private sealed class SnapshotFile { public string Key {get;set;}=""; public WeatherSnapshot? Value {get;set;} }
-    // 快照持有结构化 nullable 对象：CurrentPart/DayPoint 用 public 字段（合并时 ref 写入），必须 IncludeFields 才会落盘。
+    // CurrentPart/DayPoint use public fields for ref merges; IncludeFields is required for persistence.
     private static readonly JsonSerializerOptions WeatherJson=new() {WriteIndented=true,IncludeFields=true,Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,NumberHandling=System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals,DefaultIgnoreCondition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull};
     private static readonly object SnapLock=new();
     private static readonly object WriteLock=new();

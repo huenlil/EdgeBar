@@ -28,7 +28,7 @@ static class DevicesTests
             && Devices.Kind("Communication.Phone", null, "Pixel 8") == DeviceKind.Phone && Devices.Kind(null, 0x0040, "iPhone") == DeviceKind.Phone
             && Devices.Rank(DeviceKind.Phone) < Devices.Rank(DeviceKind.Other));
         check("Devices: Chinese and English names give the kind without matching substrings inside other words",
-            Devices.Named("罗技无线鼠标") == DeviceKind.Mouse && Devices.Named("Logitech MX Keys") == DeviceKind.Keyboard
+            Devices.Named("罗技无线鼠标") == DeviceKind.Mouse && Devices.Named("羅技無線滑鼠") == DeviceKind.Mouse && Devices.Named("Logitech MX Keys") == DeviceKind.Keyboard
             && Devices.Named("Surface Pen") == DeviceKind.Pen && Devices.Named("DualSense Wireless Controller") == DeviceKind.Controller
             && Devices.Named("Razer BlackShark V2 Pro") == DeviceKind.Headphones && Devices.Named("Razer BlackWidow V3 Pro") == DeviceKind.Keyboard
             && Devices.Named("OpenRGB hub") is null && Devices.Named("联想笔记本") is null && Devices.Kind(null, null, "F99 MAX Dongle") == DeviceKind.Other);

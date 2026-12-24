@@ -70,6 +70,7 @@ static class PhoneLinkMergeTests
             && DeviceRoster.Merge([Link(70, "Pixel 8"), Bt("112233445566", "Pixel 8 Pro", 66)]).Count == 2
             && DeviceRoster.Merge([linked, Bt("112233445566", "Pixel 8", 66)]).Count == 2
             && Devices.SamePhone("Xiaomi 13 Ultra", "XIAOMI 13 ultra") && !Devices.SamePhone("Galaxy S23", "Galaxy S23 Ultra")
+            && Devices.SamePhone("Galaxy S24", "Galaxy S24 雙卡") && Devices.SamePhone("Galaxy S24", "Galaxy S24 双卡双待")
             && !Devices.SamePhone("", "Pixel 8") && !Devices.SamePhone(null, null)
             && Devices.SourceName(DeviceSource.PhoneLink).Length > 0 && !DeviceLists.ReadSwitchable(DeviceSource.PhoneLink));
 

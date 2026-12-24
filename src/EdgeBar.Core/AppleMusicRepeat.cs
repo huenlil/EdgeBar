@@ -3,8 +3,21 @@ namespace EdgeBar.Core;
 public sealed class AppleMusicRepeat
 {
     public const string RepeatGlyph = "\U0010029E", RepeatOneGlyph = "\U0010029F";
-    private readonly Dictionary<string, MediaRepeat> _names = new(StringComparer.Ordinal)
-    { ["不要重複"] = MediaRepeat.None, ["全部重複"] = MediaRepeat.List };
+    private static readonly HashSet<string> SeededNone = LoadNames("applemusic.repeat_none");
+    private static readonly HashSet<string> SeededList = LoadNames("applemusic.repeat_all");
+    private readonly Dictionary<string, MediaRepeat> _names = BuildNames();
+
+    private static HashSet<string> LoadNames(string key) => Loc.AllValues(key)
+        .SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        .ToHashSet(StringComparer.Ordinal);
+
+    private static Dictionary<string, MediaRepeat> BuildNames()
+    {
+        var map = new Dictionary<string, MediaRepeat>(StringComparer.Ordinal);
+        foreach (var name in SeededNone) map[name] = MediaRepeat.None;
+        foreach (var name in SeededList) map[name] = MediaRepeat.List;
+        return map;
+    }
     private string? _lastGlyph, _lastName;
 
     public MediaRepeat? Observe(string glyph, string name)
@@ -24,5 +37,5 @@ public sealed class AppleMusicRepeat
         foreach (var stale in _names.Where(pair => pair.Value == repeat && !Seeded(pair.Key)).Select(pair => pair.Key).ToArray()) _names.Remove(stale);
         _names[name] = repeat;
     }
-    private static bool Seeded(string name) => name is "不要重複" or "全部重複";
+    private static bool Seeded(string name) => SeededNone.Contains(name) || SeededList.Contains(name);
 }

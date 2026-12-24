@@ -17,7 +17,10 @@ public static class VendorSoftware
     [
         (DeviceBrand.EndgameGear, ["EndgameGear", "Endgame Gear", "Endgame_Gear"]),
         (DeviceBrand.Vaxee, ["VAXEE"]),
-        (DeviceBrand.Inphic, ["Inphic", "英菲克"]),
+        (DeviceBrand.Inphic, Loc.AllValues("vendorsoftware.inphic")
+            .SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray()),
         (DeviceBrand.Epos, ["EPOSGamingSuite", "EPOS Gaming Suite"]),
     ];
 

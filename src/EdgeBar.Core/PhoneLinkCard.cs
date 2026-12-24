@@ -15,18 +15,19 @@ public static class PhoneLinkCard
     public static bool NeedsLiveness(TimeSpan age) => age > Unverified;
 
     private static readonly string[] TextKeys = ["text", "title", "tooltip", "altText", "speak"];
-    private static readonly string[] Interface =
-    [
-        "手机连接", "phone link", "打开", "open", "设置", "settings", "电池", "battery", "蓝牙", "bluetooth",
-        "短信", "messages", "呼叫", "call", "照片", "photos", "发送文件", "send files", "最近", "recent", "功能", "features",
-        "连接", "connect", "不可用", "unavailable"
-    ];
+    private static readonly string[] Interface = LoadWords("phonelink.interface_words");
     private static readonly Regex InterfaceWords = new(@"\b(" + string.Join("|",
         Interface.Where(word => word.All(c => c <= '\u007f')).Select(Regex.Escape)) + @")\b", RegexOptions.CultureInvariant);
     private static readonly string[] InterfaceCjk = Interface.Where(word => word.Any(c => c > '\u007f')).ToArray();
     private static readonly Regex PercentText = new(@"^\s*(\d{1,3})\s*%\s*$", RegexOptions.CultureInvariant);
-    private static readonly string[] NotCharging = ["discharging", "not charging", "未充电", "未充電", "不充电", "没有充电", "放电", "放電"];
-    private static readonly string[] ChargingWords = ["charging", "正在充电", "正在充電", "充电中", "充電中", "已接通电源", "已接通電源"];
+    private static readonly string[] NotCharging = LoadWords("phonelink.not_charging");
+    private static readonly string[] ChargingWords = LoadWords("phonelink.charging");
+
+    private static string[] LoadWords(string key) => Loc.AllValues(key)
+        .SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        .Select(word => word.ToLowerInvariant())
+        .Distinct(StringComparer.Ordinal)
+        .ToArray();
 
     public static PhoneLinkReading? Parse(string? json)
     {
