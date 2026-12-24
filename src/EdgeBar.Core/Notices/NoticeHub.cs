@@ -66,6 +66,11 @@ public sealed class NoticeHub
         => input.TargetId is { Length: > 0 } id ? _notices.FirstOrDefault(n => n.Id == id)
             : input.ReplaceKey is { Length: > 0 } key ? Replacing(input, key) : null;
 
+    private Notice? Progressing(NoticeInput input, string title, string body, DateTimeOffset now)
+        => input.Origin != NoticeOrigin.Windows || input.Redelivery ? null
+            : _notices.FirstOrDefault(n => n.Origin == NoticeOrigin.Windows && n.AppKey == input.AppKey && n.Title == title
+                && now - n.UpdatedAt <= NoticeReplacements.ProgressWindow && NoticeReplacements.OnlyNumbersDiffer(title, n.Body, body));
+
     public static NoticePriority EffectivePriority(NoticePriority hint) => hint == NoticePriority.Low ? NoticePriority.Low : NoticePriority.Normal;
 
     public static NoticePriority AlertPriority(NoticePriority hint) => hint == NoticePriority.Low ? NoticePriority.Low : NoticePriority.High;
@@ -124,15 +129,19 @@ public sealed class NoticeHub
             existing = sameInstance;
         }
         else existing = sameInstance ?? replaced
-            ?? (input.ReplaceKey is { Length: > 0 } replace ? Replacing(input, replace) : null);
+            ?? (input.ReplaceKey is { Length: > 0 } replace ? Replacing(input, replace) : null)
+            ?? Progressing(input, title, body, now);
         if (existing is not null)
         {
+            bool counting = input.Origin == NoticeOrigin.Windows && existing.Origin == NoticeOrigin.Windows && now - existing.UpdatedAt <= NoticeReplacements.ProgressWindow
+                && NoticeReplacements.OnlyNumbersDiffer(title, existing.Body, body);
             bool significant = existing.Title != title || existing.Category != input.Category || existing.Call != input.Call || existing.TimeKind != (input.Timing?.Kind ?? NoticeTimeKind.None)
-                || existing.Progress is not null && (input.Progress is null || input.Progress >= 1) || existing.Body != body && input.Progress is null
+                || existing.Progress is < 1 && (input.Progress is null || input.Progress >= 1) || existing.Body != body && input.Progress is null && !counting
                 || input.Level == NoticeLevel.Persistent && (existing.Level != NoticeLevel.Persistent || !existing.SourcePresent)
                 || input.Progress is null && (existing.Glow != input.Glow || existing.Ink != input.Ink)
                 || input.Awaited;
             existing.InstanceKey = input.InstanceKey;
+            if (input.Origin == NoticeOrigin.Windows && existing.Origin == NoticeOrigin.Windows) existing.ReplaceKey = input.ReplaceKey;
             existing.AppName = input.AppName; existing.Title = title; existing.Body = body;
             existing.IconRef = input.IconRef ?? existing.IconRef; existing.Picture = input.Picture ?? existing.Picture; existing.Category = input.Category; existing.Priority = priority;
             existing.Progress = input.Progress; existing.Actions = [.. input.Actions]; existing.Capabilities = input.Capabilities;

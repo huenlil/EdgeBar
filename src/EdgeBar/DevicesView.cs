@@ -48,6 +48,19 @@ internal sealed class DevicesView : RasterTextElement
         _tipDelay.Tick += (_, _) => { _tipDelay.Stop(); OpenToolTip(); };
         Unloaded += (_, _) => { _tipDelay.Stop(); _tip.IsOpen = false; };
         SizeChanged += (_, _) => Place(motion: false);
+        IsVisibleChanged += (_, _) => { if (IsVisible) Settle(); };
+    }
+
+    private void Settle()
+    {
+        foreach (var card in _cards)
+        {
+            card.Presence.Set(card.Presence.Target, false); card.X.Set(card.X.Target, false); card.Y.Set(card.Y.Target, false);
+            card.Fill.Set(card.Fill.Target, false); card.Faded.Set(card.Faded.Target, false);
+        }
+        _cards.RemoveAll(card => card.Leaving);
+        _empty.Set(_empty.Target, false); _looking.Set(_looking.Target, false);
+        InvalidateVisual();
     }
 
     private IEnumerable<Card> Shown => _cards.Where(card => !card.Leaving);
@@ -58,7 +71,7 @@ internal sealed class DevicesView : RasterTextElement
         var current = Shown.ToList();
         if (_updated && settled == _settled && current.Count == devices.Count && devices.Select((device, i) => current[i].Device.Same(device)).All(same => same))
             return;
-        bool animate = motion && _updated;
+        bool animate = motion && _updated && IsVisible;
         _updated = true; _settled = settled;
         double now = Eased.Now;
         var keys = devices.Select(device => device.Key).ToHashSet();

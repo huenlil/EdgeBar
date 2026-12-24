@@ -521,7 +521,8 @@ public partial class MainWindow : Window
     private void Place(Rect bounds, double scale)
     {
         double centre = Collapsed.Surface.X + Collapsed.Surface.Width / 2;
-        _windowOffset = Math.Clamp(centre - FrameWidth / 2, 0, Math.Max(0, MonitorBoundsDip.Width - FrameWidth));
+        double full = _fullFrameWidth > 0 ? _fullFrameWidth : FrameWidth;
+        _windowOffset = Math.Clamp(centre - full / 2, 0, Math.Max(0, MonitorBoundsDip.Width - full));
         var place = _frame.ToScreen(new DipRect(_windowOffset, 0, FrameWidth, FrameHeight));
         if (PresentationSource.FromVisual(this) is not null && VisualTreeHelper.GetDpi(this).DpiScaleX is var old && old != scale)
             WindowsHost.MoveTo(this, (int)Math.Round(bounds.Left + place.X * scale), (int)Math.Round(bounds.Top + place.Y * scale));
@@ -1082,14 +1083,15 @@ public partial class MainWindow : Window
             !expanded && ExpandedContent.Visibility == Visibility.Visible ? () => { if (!_expanded) ExpandedContent.Visibility = Visibility.Hidden; } : null);
         double dpi = VisualTreeHelper.GetDpi(Island).DpiScaleX, fromWidth = Island.Width;
         double centred = resizing && !across && double.IsFinite(Compact.Width) && Compact.Width > 0 ? Compact.Width : pageWidth;
+        var resize = resizing ? CompactResize.For(duration) : null;
         if (duration == 0) SetImmediate(Island, WidthProperty, width);
         else if (!AtAnimationTarget(Island, WidthProperty, width))
         {
             var widthAnim = Timed(new SnappedWidthAnimation { To = width, Page = centred, Scale = dpi, EasingFunction = settle }, duration, surface);
-            if (resizing) Timeline.SetDesiredFrameRate(widthAnim, 30);
-            Island.BeginAnimation(WidthProperty, widthAnim, HandoffBehavior.SnapshotAndReplace);
+            if (resize is not null) resize.Add(Island, WidthProperty, widthAnim);
+            else Island.BeginAnimation(WidthProperty, widthAnim, HandoffBehavior.SnapshotAndReplace);
         }
-        if (resizing && !line && !across) SlideCompactRow(width - fromWidth, duration, surface, settle);
+        if (resize is not null && !line && !across) SlideCompactRow(width - fromWidth, duration, surface, settle, resize);
         Animate(Island, HeightProperty, height, duration, surface, settle);
         Animate(Island, IslandBorder.ShoulderRadiusProperty, expanded ? 0 : shape.Shoulder, duration, shoulderTrack, corners);
         Animate(HoverExtension, HeightProperty, double.IsFinite(box.Height) ? Math.Max(0, box.Height) : 0, duration, surface, settle);
@@ -1111,15 +1113,15 @@ public partial class MainWindow : Window
                 if (from != to)
                 {
                     var extAnim = Timed(new ThicknessAnimation { From = from, To = to, EasingFunction = settle }, duration, surface);
-                    if (resizing) Timeline.SetDesiredFrameRate(extAnim, 30);
-                    HoverExtension.BeginAnimation(MarginProperty, extAnim, HandoffBehavior.SnapshotAndReplace);
+                    if (resize is not null) resize.Add(HoverExtension, MarginProperty, extAnim);
+                    else HoverExtension.BeginAnimation(MarginProperty, extAnim, HandoffBehavior.SnapshotAndReplace);
                 }
             }
             if (fromWidth != width || !AtAnimationTarget(HoverZone, MarginProperty, new Thickness(left, 0, 0, 0)))
             {
                 var leftAnim = Timed(new SnappedLeftAnimation { To = left, FromWidth = fromWidth, ToWidth = width, Page = centred, Scale = dpi, EasingFunction = settle }, duration, surface);
-                if (resizing) Timeline.SetDesiredFrameRate(leftAnim, 30);
-                HoverZone.BeginAnimation(MarginProperty, leftAnim, HandoffBehavior.SnapshotAndReplace);
+                if (resize is not null) resize.Add(HoverZone, MarginProperty, leftAnim);
+                else HoverZone.BeginAnimation(MarginProperty, leftAnim, HandoffBehavior.SnapshotAndReplace);
             }
             var margin = new Thickness(0, gap, 0, 0);
             if (!AtAnimationTarget(Island, MarginProperty, margin))
@@ -1127,6 +1129,7 @@ public partial class MainWindow : Window
             if (!AtAnimationTarget(Island, Border.CornerRadiusProperty, radius))
                 Island.BeginAnimation(Border.CornerRadiusProperty, Timed(new CornerRadiusAnimation { To = radius, EasingFunction = morphing ? Soft.Out : corners }, duration, cornerTrack), HandoffBehavior.SnapshotAndReplace);
         }
+        resize?.Start();
         bool compactGone = expanded || line;
         if (!resizing || line)
         {

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Runtime.Intrinsics.X86;
 using EdgeBar.Core;
 
 namespace EdgeBar.Native;
@@ -8,35 +7,26 @@ namespace EdgeBar.Native;
 internal sealed class CpuProvider
 {
     private const string BusyPath = @"\Processor Information(*)\% Processor Time";
-    private const string HypervisorBusyPath = @"\Hyper-V Hypervisor Logical Processor(*)\% Total Run Time";
-    private const string HvPrefix = "Hv LP ";
     private const string PerformancePath = @"\Processor Information(*)\% Processor Performance";
     private const string BasePath = @"\Processor Information(*)\Processor Frequency";
     private readonly ICounterSource? _pdh;
     private readonly Func<(long Idle, long Kernel, long User)[]?> _kernelTimes;
-    private readonly bool _checkHypervisor;
-    private bool _busy, _hypervisor, _frequency, _attached;
-    private bool _busyReads, _usingHypervisor, _sharesFromHypervisor;
-    private readonly Dictionary<(int Group, int Number), CpuTopology.CoreKind> _kinds;
-    private readonly List<(int Group, int Number)> _topologyKeys;
+    private bool _busy, _frequency, _attached;
+    private bool _busyReads;
+    private readonly Dictionary<(int Group, int Number), CpuTopology.CoreKind> _kinds = CpuTopology.Read();
     private readonly Dictionary<int, double> _highest = [];
     private ProcessorShares _shares = new();
     private (long Idle, long Kernel, long User)[] _previousTimes = [];
     private Reading<CpuSample> _last = Reading<CpuSample>.Unavailable(Why.Waiting);
     private readonly Dictionary<int, double> _timeUsage = [];
     private readonly Dictionary<(int Group, int Number), double> _performance = [], _nominal = [], _rawBusy = [];
-    private readonly List<(int Group, int Number)> _processors = [], _mapKeys = [];
-    private readonly List<(int Index, double Value)> _hvParsed = [];
+    private readonly List<(int Group, int Number)> _processors = [];
     private readonly Dictionary<int, int> _counters = [];
 
-    public CpuProvider(ICounterSource? pdh, Func<(long Idle, long Kernel, long User)[]?>? kernelTimes = null,
-        bool? hypervisor = null, Dictionary<(int Group, int Number), CpuTopology.CoreKind>? kinds = null)
+    public CpuProvider(ICounterSource? pdh, Func<(long Idle, long Kernel, long User)[]?>? kernelTimes = null)
     {
         _pdh = pdh;
         _kernelTimes = kernelTimes ?? KernelTimes;
-        _checkHypervisor = hypervisor ?? (X86Base.IsSupported && (X86Base.CpuId(1, 0).Ecx & int.MinValue) != 0);
-        _kinds = kinds ?? CpuTopology.Read();
-        _topologyKeys = [.. _kinds.Keys.OrderBy(key => key)];
     }
 
     public bool Attached => _attached;
@@ -45,7 +35,6 @@ internal sealed class CpuProvider
     {
         if (_attached) return;
         _attached = true;
-        _hypervisor = _checkHypervisor && _pdh?.Add(HypervisorBusyPath) == true;
         _busy = _pdh?.Add(BusyPath) == true;
         _frequency = _pdh?.Add(PerformancePath) == true & _pdh?.Add(BasePath) == true;
         _pdh?.Collect();
@@ -67,31 +56,7 @@ internal sealed class CpuProvider
         Processors(nominalValues, _nominal);
 
         _rawBusy.Clear();
-        if (pdhCollected && _hypervisor)
-        {
-            IReadOnlyList<(int Group, int Number)> mapKeys;
-            if (_nominal.Count > 0)
-            {
-                _mapKeys.Clear();
-                foreach (var key in _nominal.Keys) _mapKeys.Add(key);
-                _mapKeys.Sort();
-                mapKeys = _mapKeys;
-            }
-            else mapKeys = _topologyKeys;
-            HypervisorProcessors(_pdh!.Read(HypervisorBusyPath), mapKeys, _hvParsed, _rawBusy);
-        }
-        bool fromHypervisor = _rawBusy.Count > 0;
-        if (fromHypervisor) _usingHypervisor = true;
-        else if (pdhCollected && _busy)
-        {
-            if (_usingHypervisor) _usingHypervisor = false;
-            else Processors(_pdh!.Read(BusyPath), _rawBusy);
-        }
-        if (_rawBusy.Count > 0 && fromHypervisor != _sharesFromHypervisor)
-        {
-            _shares = new ProcessorShares();
-            _sharesFromHypervisor = fromHypervisor;
-        }
+        if (pdhCollected && _busy) Processors(_pdh!.Read(BusyPath), _rawBusy);
         var busy = _shares.Fill(_rawBusy);
         _busyReads = busy.Count > 0;
         if (_busyReads) _previousTimes = [];
@@ -152,13 +117,9 @@ internal sealed class CpuProvider
     {
         _previousTimes = [];
         _busyReads = false;
-        _usingHypervisor = false;
-        _sharesFromHypervisor = false;
         Forget();
         Sample(pdhCollected);
         _shares = new ProcessorShares();
-        _usingHypervisor = false;
-        _sharesFromHypervisor = false;
         Forget();
     }
 
@@ -171,28 +132,6 @@ internal sealed class CpuProvider
             int comma = instance.IndexOf(',');
             if (comma > 0 && int.TryParse(instance.AsSpan(0, comma), out int group) && int.TryParse(instance.AsSpan(comma + 1), out int number))
                 result[(group, number)] = value;
-        }
-    }
-
-    private static void HypervisorProcessors(
-        IReadOnlyList<(string Instance, double Value)> values, IReadOnlyList<(int Group, int Number)> orderedKeys,
-        List<(int Index, double Value)> parsed, Dictionary<(int Group, int Number), double> result)
-    {
-        parsed.Clear();
-        result.Clear();
-        for (int i = 0; i < values.Count; i++)
-        {
-            var (instance, value) = values[i];
-            if (instance.StartsWith(HvPrefix, StringComparison.Ordinal) && int.TryParse(instance.AsSpan(HvPrefix.Length), out int index) && index >= 0)
-                parsed.Add((index, value));
-        }
-        if (parsed.Count == 0) return;
-        bool useKeys = orderedKeys.Count > 0 && (orderedKeys.Count == parsed.Count || orderedKeys[^1].Group > 0);
-        for (int i = 0; i < parsed.Count; i++)
-        {
-            var (index, value) = parsed[i];
-            var key = useKeys && index < orderedKeys.Count ? orderedKeys[index] : (index / 64, index % 64);
-            result[key] = value;
         }
     }
 

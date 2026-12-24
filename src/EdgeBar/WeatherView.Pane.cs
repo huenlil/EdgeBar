@@ -164,6 +164,7 @@ internal sealed partial class WeatherView
 
         var focusTargets = new Dictionary<string, FrameworkElement>(StringComparer.Ordinal);
         var back = IconButton(BackIcon, Loc.S("mainwindow_shelfdetail.back"), () => { _pendingWarningFocus = null; onBack(); });
+        back.ToolTip = null;
         back.Focusable = true;
         back.Margin = new Thickness(-6, 0, 2, 0);
         left.Children.Add(back);

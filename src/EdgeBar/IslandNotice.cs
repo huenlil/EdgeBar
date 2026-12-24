@@ -257,6 +257,7 @@ internal sealed partial class IslandNotice : Window
         if (_item is null) return;
         if ((PartOf(item) is not null) != (_part is not null)) { Present(item); return; }
         _item = item;
+        if (_shape is null) return;
         NameHit();
         if (_reboundUsed)
         {
@@ -400,9 +401,9 @@ internal sealed partial class IslandNotice : Window
         if (ClipboardNotices.Owns(Notice)) { _panel.OpenClipboardPage(byKey); return; }
         if (WeatherNotices.Owns(Notice)) { _panel.OpenWeatherWarningPage(byKey, Notice!); return; }
         if (MemoryNotice.Owns(Notice)) { Center.Dismiss(_panel, reportToSource: false); return; }
-        if (acted && _item is { Persistent: true } && !PanelPages.Shown(Settings, PanelPage.Notices)) { Center.Dismiss(_panel, reportToSource: false); return; }
-        string? id = Notice?.Id;
-        _panel.OpenNoticesPage(byKey, id);
+        if (PanelPages.Shown(_panel.PanelSettings, PanelPage.Notices)) _panel.OpenNoticesPage(byKey, Notice?.Id);
+        else if (acted && _item is { Persistent: true }) Center.Dismiss(_panel, reportToSource: false);
+        else _panel.OpenFromHotkey(byKey: byKey);
     }
 
     private bool InHoverGap(Point point)
@@ -433,10 +434,12 @@ internal sealed partial class IslandNotice : Window
 
     private void RestHover()
     {
-        if (_item is null || _leaving || _arrivedUnderPointer || Settings.ClickToExpand) return;
+        if (_item is null || _leaving || _arrivedUnderPointer) return;
+        var panel = _panel.PanelSettings;
+        if (panel.ClickToExpand) return;
         if (_item.Kind == AttentionKind.Notice && NoticeActions.HoverStays(Settings.NoticeHoverStays, Form, _part is not null)) return;
         bool ask = _item.Kind == AttentionKind.Notice && AgentAsk(Notice) is not null && _buttons.Children.Count > 0;
-        _hoverOpen.Interval = TimeSpan.FromMilliseconds(Math.Max(1, NoticeActions.HoverDelay(Settings.OpenDelay, ask)));
+        _hoverOpen.Interval = TimeSpan.FromMilliseconds(Math.Max(1, NoticeActions.HoverDelay(panel.OpenDelay, ask)));
         _hoverOpen.Start();
     }
 
@@ -1445,7 +1448,8 @@ internal sealed partial class IslandNotice : Window
     {
         if (_item is not { Kind: AttentionKind.Notice } || Notice is not { } notice) return 0;
         bool ask = AgentAsk(notice) is not null;
-        if (!NoticeActions.OnIsland(Settings.ClickToExpand, Settings.OpenDelay, Form, _part is not null, Settings.NoticeHoverStays, ask)) return 0;
+        var panel = _panel.PanelSettings;
+        if (!NoticeActions.OnIsland(panel.ClickToExpand, panel.OpenDelay, Form, _part is not null, Settings.NoticeHoverStays, ask)) return 0;
         bool offerCode = !ClipboardNotices.Owns(notice) && !MemoryNotice.Owns(notice) && NoticeCodes.Code(notice, Settings.NoticeCodeCopy) is not null;
         var picked = !ask ? NoticeActions.Pick(Center.Buttons(notice), offerCode, Center.CanOpen(notice))
             : notice.Questions.Count > 0 ? NoticeActions.ForQuestions(notice.Questions) : NoticeActions.ForApproval(Center.Buttons(notice));
@@ -1599,7 +1603,7 @@ internal sealed partial class IslandNotice : Window
 
     private void IconLoaded(string iconRef)
     {
-        if (_leaving || Notice?.IconRef != iconRef && Notice?.Picture != iconRef && !OwnMarkIcon(iconRef)) return;
+        if (_shape is null || _leaving || Notice?.IconRef != iconRef && Notice?.Picture != iconRef && !OwnMarkIcon(iconRef)) return;
         BuildContent();
     }
 

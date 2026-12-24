@@ -216,7 +216,13 @@ public static class OpenCodeUsage
             else complete = false;
         }
         Query("session_message", "type = 'assistant'");
+        var currentCount = rows.Count;
         Query("message", "json_extract(data, '$.role') = 'assistant'");
+        if (currentCount > 0 && rows.Count > currentCount)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            rows.RemoveAll(row => row.Length > 0 && row[0] is { Length: > 0 } id && !seen.Add(id));
+        }
         var built = OpenCodeSqliteReader.BuildResult(Parse(rows), rows, start, now, complete);
         if (cache is not null && stamp is { } st && complete) cache.Set(ProviderId.OpenCode, slot, (st, start), built);
         Apply(snapshot, built, start);

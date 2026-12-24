@@ -9,7 +9,7 @@ internal static class WindowsToastPicture
 {
     private static readonly XmlReaderSettings XmlSettings = new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
 
-    internal sealed record Content(IReadOnlyList<string> Texts, string? Picture, ToastLaunch? Launch);
+    internal sealed record Content(IReadOnlyList<string> Texts, string? Picture, ToastLaunch? Launch, double? Progress = null);
 
     internal static Content? ParseToast(WindowsToastStore.Toast toast)
     {
@@ -44,8 +44,17 @@ internal static class WindowsToastPicture
             }
             var picture = NoticeIntake.IconRef((string?)(overrideImage ?? plainImage)?.Attribute("src"), NoticeOrigin.Windows, null);
             var launch = ToastActivation.Kept(new ToastLaunch((string?)root.Attribute("launch") ?? "", (string?)root.Attribute("activationType") ?? ""));
-            return new(texts, picture, launch);
+            return new(texts, picture, launch, Progress(binding.Descendants(ns + "progress").FirstOrDefault(), toast.Data));
         }
         catch (XmlException) { return null; }
+    }
+
+    private static double? Progress(XElement? element, IReadOnlyDictionary<string, string> data)
+    {
+        if ((string?)element?.Attribute("value") is not { } value) return null;
+        value = value.Trim();
+        if (value.Length > 2 && value[0] == '{' && value[^1] == '}' && !data.TryGetValue(value[1..^1], out value!)) return null;
+        return double.TryParse(value.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double progress)
+            && double.IsFinite(progress) ? Math.Clamp(progress, 0, 1) : null;
     }
 }

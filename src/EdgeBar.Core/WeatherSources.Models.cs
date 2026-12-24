@@ -100,6 +100,7 @@ public sealed class HourPoint
     public double? CloudPercent { get; set; }
     public double? VisibilityKm { get; set; }
     public int? Aqi { get; set; }
+    public DateTimeOffset? ObservedAt { get; set; }
 }
 
 public sealed class DayPoint

@@ -155,16 +155,25 @@ public static class DeviceLists
             .Select(entry => Find(choices, entry.device.Key)?.Label is { Length: > 0 } label ? entry.device with { Name = label } : entry.device)];
     }
 
-    public static List<DeviceBattery> Expanded(IReadOnlyList<DeviceBattery> all, IReadOnlyList<DeviceChoice> choices)
+    public static List<DeviceBattery> Expanded(IReadOnlyList<DeviceBattery> all, IReadOnlyList<DeviceChoice> choices, Func<string, bool>? stopped = null)
     {
         choices = Adopt(all, choices) ?? choices;
-        return [.. OrderedAdopted(all, choices).Where(device => Find(choices, device.Key)?.Expanded ?? true)];
+        var off = ReadOff(choices).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. OrderedAdopted(all, choices).Where(device => (Find(choices, device.Key)?.Expanded ?? true) && !Unread(device, off, stopped))];
     }
 
-    public static List<DeviceBattery> Collapsed(IReadOnlyList<DeviceBattery> all, IReadOnlyList<DeviceChoice> choices)
+    public static List<DeviceBattery> Collapsed(IReadOnlyList<DeviceBattery> all, IReadOnlyList<DeviceChoice> choices, Func<string, bool>? stopped = null)
     {
         choices = Adopt(all, choices) ?? choices;
-        return [.. OrderedAdopted(all, choices).Where(device => Find(choices, device.Key)?.Collapsed ?? true)];
+        var off = ReadOff(choices).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. OrderedAdopted(all, choices).Where(device => (Find(choices, device.Key)?.Collapsed ?? true) && !Unread(device, off, stopped))];
+    }
+
+    private static bool Unread(DeviceBattery device, HashSet<string> off, Func<string, bool>? stopped)
+    {
+        if (device.Percent is not null || device.Parts.Any(part => part.Percent is not null)) return false;
+        string? key = ReadSwitchable(device.Source) ? device.Hardware : null;
+        return key is not null && (off.Contains(key) || stopped?.Invoke(key) == true);
     }
 
     public static List<DeviceChoice> Remember(IReadOnlyList<DeviceBattery> all, IReadOnlyList<DeviceChoice> choices, IEnumerable<string>? order = null)
@@ -307,6 +316,21 @@ public static partial class Devices
         return runs.Count > 0 ? runs[^1].Groups[1].Value.ToUpperInvariant() : null;
     }
 
+    public static bool LowEnergyNode(string id) => id.StartsWith("BTHLE", StringComparison.OrdinalIgnoreCase);
+
+    public static int? BluetoothLevel(IEnumerable<(string NodeId, int? Level)> nodes, bool? classic, bool? lowEnergy)
+    {
+        int? unknown = null;
+        foreach (var (id, level) in nodes)
+        {
+            if (level is null) continue;
+            bool? connected = LowEnergyNode(id) ? lowEnergy : classic;
+            if (connected == true) return level;
+            if (connected is null) unknown ??= level;
+        }
+        return unknown;
+    }
+
     private static readonly string[] PhoneSuffixes = ["5g", "4g", "lte", "5ge", "nr", "dualsim", "双卡", "双卡双待"];
 
     public static bool SamePhone(string? a, string? b)
@@ -403,7 +427,7 @@ public sealed class DeviceRoster
         var result = new List<DeviceBattery>();
         foreach (var group in list.Select((device, i) => (device, i)).GroupBy(entry => Find(entry.i), entry => entry.device))
         {
-            var ranked = group.OrderBy(device => device.Percent is null && device.Parts.Count == 0 ? 1 : 0).ThenBy(device => (int)device.Source).ToList();
+            var ranked = group.OrderBy(device => device.Percent is null && device.Parts.Count == 0 ? 1 : 0).ThenBy(Rank).ToList();
             var best = ranked[0];
             string key = group.Select(AddressOf).FirstOrDefault(address => address is not null) is { } address ? "bt:" + address : best.Key;
             var kind = told is not null && told.TryGetValue(key, out var model) ? model
@@ -415,6 +439,9 @@ public sealed class DeviceRoster
         result.Sort(Devices.Order);
         return result;
     }
+
+    private static int Rank(DeviceBattery device)
+        => device is { Source: DeviceSource.Gaming, Accuracy: BatteryAccuracy.Steps } ? int.MaxValue : (int)device.Source;
 
     public static IReadOnlyList<DeviceBattery> WithEarlier(IReadOnlyList<DeviceBattery> now, IReadOnlyList<DeviceBattery> earlier)
     {

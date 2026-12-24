@@ -70,18 +70,49 @@ public static class WeatherHourHistory
         lock (Lock) return LoadLocked(key).GetValueOrDefault(hour);
     }
 
-    public static void Record(string key, IEnumerable<HourPoint> hours, string? now = null) => Merge(key, hours, now, replace: true);
+    public static void Record(string key, IEnumerable<HourPoint> hours, string? now = null) => Merge(key, hours, now);
 
-    public static void Fill(string key, HourPoint hour, string now) => Merge(key, [hour], now, replace: false);
+    public static void Observe(string key, HourPoint observed, string now)
+    {
+        lock (Lock)
+        {
+            var known = LoadLocked(key).GetValueOrDefault(observed.Time);
+            if (known?.ObservedAt is not null && FromHour(known) <= FromHour(observed)) return;
+            Record(key, [Overlay(observed, known)], now);
+        }
+    }
+
+    private static TimeSpan FromHour(HourPoint hour) => (hour.ObservedAt!.Value.DateTime - ParseTime(hour.Time)).Duration();
+
+    internal static HourPoint Overlay(HourPoint observed, HourPoint? forecast) => new()
+    {
+        Time = observed.Time,
+        ObservedAt = observed.ObservedAt,
+        Temperature = observed.Temperature ?? forecast?.Temperature,
+        FeelsLike = observed.FeelsLike ?? forecast?.FeelsLike,
+        Humidity = observed.Humidity ?? forecast?.Humidity,
+        Code = observed.Code ?? forecast?.Code,
+        RainProb = observed.RainProb ?? forecast?.RainProb,
+        PrecipMm = observed.PrecipMm ?? forecast?.PrecipMm,
+        WindKmh = observed.WindKmh ?? forecast?.WindKmh,
+        WindGustKmh = observed.WindGustKmh ?? forecast?.WindGustKmh,
+        WindDirDeg = observed.WindDirDeg ?? forecast?.WindDirDeg,
+        PressureHpa = observed.PressureHpa ?? forecast?.PressureHpa,
+        Uv = observed.Uv ?? forecast?.Uv,
+        DewPointC = observed.DewPointC ?? forecast?.DewPointC,
+        CloudPercent = observed.CloudPercent ?? forecast?.CloudPercent,
+        VisibilityKm = observed.VisibilityKm ?? forecast?.VisibilityKm,
+        Aqi = observed.Aqi ?? forecast?.Aqi,
+    };
 
     private static bool Same(HourPoint a, HourPoint b)
         => a.Time == b.Time && a.Temperature == b.Temperature && a.FeelsLike == b.FeelsLike && a.Humidity == b.Humidity
             && a.Code == b.Code && a.RainProb == b.RainProb && a.PrecipMm == b.PrecipMm && a.WindKmh == b.WindKmh
             && a.WindGustKmh == b.WindGustKmh && a.WindDirDeg == b.WindDirDeg && a.PressureHpa == b.PressureHpa
             && a.Uv == b.Uv && a.DewPointC == b.DewPointC && a.CloudPercent == b.CloudPercent && a.VisibilityKm == b.VisibilityKm
-            && a.Aqi == b.Aqi;
+            && a.Aqi == b.Aqi && a.ObservedAt == b.ObservedAt;
 
-    private static void Merge(string key, IEnumerable<HourPoint> hours, string? now, bool replace)
+    private static void Merge(string key, IEnumerable<HourPoint> hours, string? now)
     {
         if (string.IsNullOrWhiteSpace(key)) return;
         lock (Lock)
@@ -91,11 +122,7 @@ public static class WeatherHourHistory
             foreach (var hour in hours)
             {
                 if (string.IsNullOrWhiteSpace(hour.Time) || !hour.HasData()) continue;
-                if (dict.TryGetValue(hour.Time, out var known))
-                {
-                    if (!replace && known.HasData()) continue;
-                    if (Same(known, hour)) continue;
-                }
+                if (dict.TryGetValue(hour.Time, out var known) && Same(known, hour)) continue;
                 dict[hour.Time] = hour;
                 changed = true;
             }

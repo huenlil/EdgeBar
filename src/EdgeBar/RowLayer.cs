@@ -439,6 +439,7 @@ internal sealed unsafe class RowLayer
         }
         left = (int)Math.Floor(left / 64.0) * 64; right = (int)Math.Ceiling(right / 64.0) * 64;
         top = (int)Math.Floor(top / 16.0) * 16; bottom = (int)Math.Ceiling(bottom / 16.0) * 16;
+        _emptySince = 0;
         return Surface(left, top, right - left, bottom - top);
     }
 

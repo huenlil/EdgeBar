@@ -23,6 +23,7 @@ public sealed record MemoryPlan
     public int RowBarsFrames { get; init; }
     public int PageBarsFrames { get; init; }
     public int GlideFrames { get; init; }
+    public int ResizeFrames { get; init; }
     public int ScrollLaps { get; init; }
     public bool CarouselGlides { get; init; }
     public int AgentFrames { get; init; }
@@ -59,7 +60,7 @@ public sealed record MemoryPlan
         TrimWhenIdle = true, TrimAfter = TimeSpan.FromSeconds(45), TrimEvery = TimeSpan.FromMinutes(2), ReleaseAfter = TimeSpan.FromSeconds(30),
         ReadingsLinger = TimeSpan.FromSeconds(3), LingerExtras = false, KeepCaches = false, MediaLinger = TimeSpan.Zero, RecentCovers = 4,
         PointerFarMilliseconds = 320, WarmAtStart = false, CollapsedSeconds = 2,
-        RowKaraokeFrames = 15, PageKaraokeFrames = 30, RowBarsFrames = 15, PageBarsFrames = 15, GlideFrames = 30, ScrollLaps = 1,
+        RowKaraokeFrames = 15, PageKaraokeFrames = 30, RowBarsFrames = 15, PageBarsFrames = 15, GlideFrames = 30, ResizeFrames = 30, ScrollLaps = 1,
         CarouselGlides = false, AgentFrames = 15, Smoothing = CompactSmoothing.Off
     };
     public static readonly MemoryPlan Balanced = new()
@@ -67,7 +68,7 @@ public sealed record MemoryPlan
         TrimWhenIdle = true, TrimAfter = TimeSpan.FromMinutes(3), TrimEvery = TimeSpan.FromMinutes(5), ReleaseAfter = TimeSpan.FromMinutes(2),
         ReadingsLinger = TimeSpan.FromSeconds(10), LingerExtras = true, KeepCaches = false, MediaLinger = TimeSpan.FromSeconds(5), RecentCovers = 16,
         PointerFarMilliseconds = 160, WarmAtStart = false, CollapsedSeconds = 1,
-        RowKaraokeFrames = 30, PageKaraokeFrames = 60, RowBarsFrames = 15, PageBarsFrames = 30, GlideFrames = 30, ScrollLaps = 3,
+        RowKaraokeFrames = 30, PageKaraokeFrames = 60, RowBarsFrames = 15, PageBarsFrames = 30, GlideFrames = 30, ResizeFrames = 60, ScrollLaps = 3,
         CarouselGlides = true, AgentFrames = 30, Smoothing = CompactSmoothing.Ten
     };
     public static readonly MemoryPlan Smooth = new()
@@ -76,7 +77,7 @@ public sealed record MemoryPlan
         ReadingsLinger = TimeSpan.FromMinutes(1), LingerExtras = true, KeepReading = true, KeepCaches = true, MediaLinger = TimeSpan.FromSeconds(30), RecentCovers = 32,
         PointerFarMilliseconds = 160, WarmAtStart = true, TidyEvery = TimeSpan.FromMinutes(3),
         IdleRelease = TimeSpan.FromMinutes(10), CollapsedSeconds = 1,
-        RowKaraokeFrames = 60, PageKaraokeFrames = 60, RowBarsFrames = 30, PageBarsFrames = 60, GlideFrames = 60, ScrollLaps = 3,
+        RowKaraokeFrames = 60, PageKaraokeFrames = 60, RowBarsFrames = 30, PageBarsFrames = 60, GlideFrames = 60, ResizeFrames = 0, ScrollLaps = 3,
         CarouselGlides = true, AgentFrames = 60, Smoothing = CompactSmoothing.Thirty
     };
 

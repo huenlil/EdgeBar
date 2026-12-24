@@ -164,9 +164,20 @@ public static partial class WindowsNoticeApps
     private static string Clip(string text, int limit) => EdgeBar.Protocol.NoticeProtocol.Clip(text, limit)!;
 }
 
-public static class NoticeReplacements
+public static partial class NoticeReplacements
 {
     public sealed record Gone(string InstanceKey, string AppKey, string Title);
+
+    public static string? ToastKey(string? tag, string? group)
+        => string.IsNullOrEmpty(tag) ? null : "toast:" + (group ?? "") + "\u001f" + tag;
+
+    public static readonly TimeSpan ProgressWindow = TimeSpan.FromSeconds(15);
+
+    public static bool OnlyNumbersDiffer(string title, string before, string after)
+        => before != after && Numbers().Replace(before, "#") == Numbers().Replace(after, "#") && VerificationCode.Find(title, after) is null;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\d+(?:[.,:]\d+)*")]
+    private static partial System.Text.RegularExpressions.Regex Numbers();
 
     public static (List<NoticeInput> Added, List<string> Removed) Pair(IReadOnlyList<NoticeInput> added, IReadOnlyList<Gone> removed)
     {

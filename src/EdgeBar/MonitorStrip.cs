@@ -927,7 +927,7 @@ internal sealed class MonitorStrip : RasterTextElement
     private void Power(DrawingContext drawing, double x, double center, PowerSample? power, double ppd)
     {
         double size = Math.Round(14 * _scale), slot = Math.Round(9 * _scale);
-        PowerIcons.Draw(drawing, PowerIcon.Bolt, new Rect(x + Math.Round((slot - size) / 2), center - size / 2, size, size), power is null ? Look.Tertiary : _powerStyle.Draw, _powerStyle, ppd);
+        PowerIcons.Draw(drawing, PowerIcon.Bolt, new Rect(x + Math.Round((slot - size) / 2), center - size / 2, size, size), power is null ? Look.Tertiary : _powerStyle.Draw, _powerStyle, ppd, least: x);
         string figure = power is { } p ? PowerFormat.Compact(p.Watts) + "W" : "—";
         Words(drawing, figure, _font, Look.Primary, x + slot + Math.Round(3 * _scale), center);
     }

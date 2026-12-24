@@ -124,7 +124,7 @@ internal sealed partial class WeatherView
             head.Refit();
         };
         var temperatures = line.Select(item => item.Hour.Temperature).ToArray();
-        if (s.Temperature is { } temperature && found >= 0) temperatures[found] = temperature;
+        if (s.Temperature is { } temperature && found >= 0 && line[found].Hour is not { ObservedAt: not null, Temperature: not null }) temperatures[found] = temperature;
         if (cells)
         {
             var (row, slideCells) = Cells(s, line, temperatures, nowAt, start, shown, width, height >= CellsHeight(true), height >= CellsHeight(false));
@@ -412,13 +412,15 @@ internal sealed partial class WeatherView
         }
         UpdateNoRain();
 
-        var points = Smooth(temperatures);
+        var points = temperatures;
         var known = points.Where(value => value is not null).Select(value => value!.Value).ToArray();
         double high = known.Length > 0 ? known.Max() : 0, low = known.Length > 0 ? known.Min() : 0;
         double Y(double value) => high - low < .01 ? (top + bottom) / 2 : top + (high - value) / (high - low) * (bottom - top);
         double ringY(int index) => points[index] is { } value ? Y(value) : double.NaN;
         var primary = (Color)ColorConverter.ConvertFromString(Look.Primary);
-        List<Point> Curve(Func<int, bool> take) { var list = new List<Point>(); for (int i = 0; i < points.Length; i++) if (take(i) && points[i] is { } value) list.Add(new Point(X(i), Y(value))); return list; }
+        var spots = Enumerable.Range(0, points.Length).Where(i => points[i] is not null).Select(i => (Index: i, At: new Point(X(i), Y(points[i]!.Value)))).ToList();
+        var slopes = WeatherCurve.Slopes([.. spots.Select(spot => (spot.At.X, spot.At.Y))], 8 / slot);
+        List<(Point At, double Slope)> Curve(Func<int, bool> take) => [.. spots.Select((spot, i) => (spot.Index, spot.At, Slope: slopes[i])).Where(item => take(item.Index)).Select(item => (item.At, item.Slope))];
         var lines = new List<Path>();
         var before = Curve(i => i <= nowAt);
         if (before.Count >= 2)
@@ -438,8 +440,8 @@ internal sealed partial class WeatherView
             var area = path.Clone();
             path.Freeze();
             var figure = area.Figures[0];
-            figure.Segments.Add(new LineSegment(new Point(curve[^1].X, bottom + 18), false));
-            figure.Segments.Add(new LineSegment(new Point(curve[0].X, bottom + 18), false));
+            figure.Segments.Add(new LineSegment(new Point(curve[^1].At.X, bottom + 18), false));
+            figure.Segments.Add(new LineSegment(new Point(curve[0].At.X, bottom + 18), false));
             figure.IsClosed = true;
             area.Freeze();
             var fill = new LinearGradientBrush(Color.FromArgb((byte)(primary.A * .16), primary.R, primary.G, primary.B), Color.FromArgb(0, primary.R, primary.G, primary.B), 90);
@@ -512,7 +514,7 @@ internal sealed partial class WeatherView
             {
                 double y = ringY(i);
                 double whole = small ? 6 : 6.5;
-                var dot = new Ellipse { Width = whole, Height = whole, Fill = UI.Brush(Past(i) ? Look.Secondary : Look.Primary), Stroke = surface, StrokeThickness = 1.5 };
+                var dot = new Ellipse { UseLayoutRounding = false, Width = whole, Height = whole, Fill = UI.Brush(Past(i) ? Look.Secondary : Look.Primary), Stroke = surface, StrokeThickness = 1.5 };
                 if (clear)
                 {
                     dot.Stroke = null; dot.Width = dot.Height = whole - 3;
@@ -712,7 +714,7 @@ internal sealed partial class WeatherView
             Add(hover, new Rectangle { Width = 1, Height = Math.Max(0, baseline - bandTop - 8), Fill = UI.Brush(AgendaDraw.Tint(Look.Primary, .4)) }, x - .5, bandTop + 8);
             if (!double.IsNaN(ringY(i)))
             {
-                var ring = new Ellipse { Width = 9, Height = 9, Fill = clear ? null : surface, Stroke = UI.Brush(Look.Primary), StrokeThickness = 2 };
+                var ring = new Ellipse { UseLayoutRounding = false, Width = 9, Height = 9, Fill = clear ? null : surface, Stroke = UI.Brush(Look.Primary), StrokeThickness = 2 };
                 Add(hover, ring, x - 4.5, ringY(i) - 4.5);
                 CutCurve(new Point(X(i), ringY(i)));
             }
@@ -766,39 +768,14 @@ internal sealed partial class WeatherView
         canvas.Children.Add(element);
     }
 
-    private static double?[] Smooth(double?[] values)
+    private static PathGeometry SmoothPath(List<(Point At, double Slope)> points)
     {
-        var known = values.Where(value => value is not null).Select(value => value!.Value).ToArray();
-        if (known.Length < 3 || known.Any(value => Math.Abs(value - Math.Round(value)) > .001)) return values;
-        var smooth = new double?[values.Length];
-        for (int i = 0; i < values.Length; i++)
+        var figure = new PathFigure { StartPoint = points[0].At, IsFilled = true };
+        for (int i = 0; i < points.Count - 1; i++)
         {
-            if (values[i] is not { } value) continue;
-            double before = i > 0 && values[i - 1] is { } b ? b : value, after = i + 1 < values.Length && values[i + 1] is { } a ? a : value;
-            smooth[i] = i == 0 ? value : (before + 2 * value + after) / 4;
-        }
-        return smooth;
-    }
-
-    private static PathGeometry SmoothPath(List<Point> points)
-    {
-        int n = points.Count;
-        var slopes = new double[n];
-        var d = new double[n - 1];
-        for (int i = 0; i < n - 1; i++) d[i] = (points[i + 1].Y - points[i].Y) / (points[i + 1].X - points[i].X);
-        slopes[0] = d[0]; slopes[n - 1] = d[n - 2];
-        for (int i = 1; i < n - 1; i++) slopes[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
-        for (int i = 0; i < n - 1; i++)
-        {
-            if (Math.Abs(d[i]) < 1e-9) { slopes[i] = slopes[i + 1] = 0; continue; }
-            double a = slopes[i] / d[i], b = slopes[i + 1] / d[i], h = a * a + b * b;
-            if (h > 9) { double t = 3 / Math.Sqrt(h); slopes[i] = t * a * d[i]; slopes[i + 1] = t * b * d[i]; }
-        }
-        var figure = new PathFigure { StartPoint = points[0], IsFilled = true };
-        for (int i = 0; i < n - 1; i++)
-        {
-            double dx = (points[i + 1].X - points[i].X) / 3;
-            figure.Segments.Add(new BezierSegment(new Point(points[i].X + dx, points[i].Y + slopes[i] * dx), new Point(points[i + 1].X - dx, points[i + 1].Y - slopes[i + 1] * dx), points[i + 1], true));
+            var ((from, leaving), (to, arriving)) = (points[i], points[i + 1]);
+            double dx = (to.X - from.X) / 3;
+            figure.Segments.Add(new BezierSegment(new Point(from.X + dx, from.Y + leaving * dx), new Point(to.X - dx, to.Y - arriving * dx), to, true));
         }
         var geometry = new PathGeometry();
         geometry.Figures.Add(figure);
@@ -813,7 +790,7 @@ internal sealed partial class WeatherView
         line.Inlines.Add(new Run(hourLabel) { FontWeight = FontWeights.SemiBold });
         var main = new List<string>();
         if (hour.Code is { } code) main.Add(WeatherText.Condition(code, Daytime(s, time)));
-        if (temperature is not null) main.Add(Degree(temperature));
+        if (WeatherText.Exact(temperature, Unit) is { } exact) main.Add(exact);
         string mainText = main.Count > 0 ? "　" + string.Join(" ", main) : "";
         if (mainText.Length > 0) line.Inlines.Add(new Run(mainText));
         var rest = new List<string>();

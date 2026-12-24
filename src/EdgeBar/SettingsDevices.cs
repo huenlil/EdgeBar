@@ -151,7 +151,7 @@ public partial class SettingsWindow
     {
         if (_devicePreview is null) return;
         var all = _app.Devices?.All ?? [];
-        var devices = DeviceLists.Collapsed(all, S.DeviceChoices);
+        var devices = DeviceLists.Collapsed(all, S.DeviceChoices, DeviceReadStore.Book.Stopped);
         if (devices.Count == 0)
         {
             var words = TextLine(_app.Devices?.Settled == true ? Loc.S("settingsdevices.no_devices_to_show") : Loc.S("devicesview.looking_for_devices"), 12, TextSecondary);

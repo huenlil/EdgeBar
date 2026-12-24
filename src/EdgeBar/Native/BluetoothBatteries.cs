@@ -271,7 +271,8 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
             if (!endpoint.Connected) continue;
             string? address = endpoint.Address;
             if (address is null) continue;
-            int? level = _nodes.Values.Where(node => node.Address == address && node.Level is not null).Select(node => node.Level).FirstOrDefault();
+            int? level = Devices.BluetoothLevel(_nodes.Where(node => node.Value.Address == address).Select(node => (node.Key, node.Value.Level)),
+                LinkConnected(address, lowEnergy: false), LinkConnected(address, lowEnergy: true));
             string? hardware = _nodes.Where(node => node.Value.Address == address).Select(node => Devices.HardwareIn(node.Key)).FirstOrDefault(found => found is not null);
             var kind = Devices.Kind(endpoint.Category, endpoint.Appearance, endpoint.Name);
             bool charging = false;
@@ -290,19 +291,29 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
                 {
                     if (reader.Level is { } read)
                     {
-                        gatt.Add(new DeviceBattery("bt:" + address, endpoint.Name, kind, DeviceSource.Gatt, Devices.Clamp(read)) { Address = address, Hardware = hardware, Charging = charging });
+                        var own = Razer.Level(hardware, Devices.Clamp(read));
+                        gatt.Add(new DeviceBattery("bt:" + address, endpoint.Name, kind, DeviceSource.Gatt, own.Percent) { Address = address, Hardware = hardware, Charging = charging, Accuracy = own.Accuracy });
                         continue;
                     }
                     if (!reader.Done) continue;
                 }
             }
             if (level is null && kind is DeviceKind.Other or DeviceKind.Phone) continue;
-            plain.Add(new DeviceBattery("bt:" + address, endpoint.Name, kind, DeviceSource.Bluetooth, level is { } l ? Devices.Clamp(l) : null)
-            { Address = address, Hardware = hardware, Charging = charging });
+            var shown = level is { } l ? Razer.Level(hardware, Devices.Clamp(l)) : new BatteryRead(null);
+            plain.Add(new DeviceBattery("bt:" + address, endpoint.Name, kind, DeviceSource.Bluetooth, shown.Percent)
+            { Address = address, Hardware = hardware, Charging = charging, Accuracy = shown.Accuracy });
         }
         foreach (var gone in _gatt.Keys.Where(address => !wanted.Contains(address)).ToList()) { _gatt[gone].Dispose(); _gatt.Remove(gone); }
         report(DeviceSource.Bluetooth, plain);
         report(DeviceSource.Gatt, gatt);
+    }
+
+    private bool? LinkConnected(string address, bool lowEnergy)
+    {
+        bool? connected = null;
+        foreach (var endpoint in _endpoints.Values)
+            if (endpoint.Address == address && endpoint.LowEnergy == lowEnergy) connected = connected == true || endpoint.Connected;
+        return connected;
     }
 
     public void Dispose() => Stop();

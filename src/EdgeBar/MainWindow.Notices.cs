@@ -149,7 +149,7 @@ public partial class MainWindow
 
     private bool _trackShown;
     private bool _trackInPart;
-    private bool TrackInPartPossible => Settings.MusicTrackNoticeInPart && Settings.MusicText != CompactMusicText.None && Settings.ShowsMusic(EffectiveStyle)
+    private bool TrackInPartPossible => Settings.MusicTrackNoticeInPart && Settings.ShowsMusic(EffectiveStyle)
         && !PausedHides(PausedMusicHide.Text);
 
     private TrackNoticeContent? TrackContent()
@@ -326,6 +326,7 @@ public partial class MainWindow
         if (_musicWash is { } wash) Soft.Glide(wash, OpacityProperty, 0, false);
 
         image.Source = snap;
+        image.RenderTransform = _frame.Edge == ScreenEdge.Bottom ? new ScaleTransform(1, -1, 0, IslandContent.ActualHeight / 2) : Transform.Identity;
         image.Visibility = Visibility.Visible;
         SetImmediate(image, OpacityProperty, from);
 

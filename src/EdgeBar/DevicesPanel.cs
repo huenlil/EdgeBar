@@ -25,7 +25,7 @@ public partial class MainWindow
             var choices = Settings.DeviceChoices;
             if (!ReferenceEquals(all, _shownFrom.All) || !ReferenceEquals(choices, _shownFrom.Choices))
             {
-                _shown = DeviceLists.Expanded(all, choices);
+                _shown = DeviceLists.Expanded(all, choices, DeviceReadStore.Book.Stopped);
                 _shownFrom = (all, choices);
             }
             return _shown;
@@ -99,7 +99,7 @@ public partial class MainWindow
     private StripDevices CurrentStripDevices()
     {
         var inks = Inks;
-        return new([.. DeviceLists.Collapsed(_app.Devices?.Showing ?? [], Settings.DeviceChoices).Select(device => StripDevice.Of(device, inks))], Settings.DeviceFigures);
+        return new([.. DeviceLists.Collapsed(_app.Devices?.Showing ?? [], Settings.DeviceChoices, DeviceReadStore.Book.Stopped).Select(device => StripDevice.Of(device, inks))], Settings.DeviceFigures);
     }
     private StripDevices StripDevices()
     {

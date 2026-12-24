@@ -127,6 +127,13 @@ static class DeviceProtocolTests
             && Razer.Find(0x0094) is { Transaction: 0x1F } && Razer.Find(0x00E0) is { Transaction: 0x1F } && Razer.Find(0x0095) is null
             && Razer.Catalog.Select(m => m.Product).Distinct().Count() == Razer.Catalog.Count);
 
+        static BatteryRead Tens(int percent) => new(percent, Accuracy: BatteryAccuracy.Steps);
+        check("Razer replaceable-cell mice: level in tens, below ten as it is, other devices untouched (#644)",
+            Razer.Level("1532:0094", 89) == Tens(80) && Razer.Level("1532:0094", 80) == Tens(80) && Razer.Level("1532:0095", 79) == Tens(70)
+            && Razer.Level("1532:0094", 100) == Tens(100) && Razer.Level("1532:0094", 10) == Tens(10)
+            && Razer.Level("1532:0094", 9) == Tens(9) && Razer.Level("1532:0094", 0) == Tens(0)
+            && Razer.Level("1532:00C1", 83) == new BatteryRead(83) && Razer.Level("045E:0094", 83) == new BatteryRead(83) && Razer.Level(null, 83) == new BatteryRead(83));
+
         var unnumbered = new HashSet<byte> { 0 };
         byte[] ViperReply(byte raw) { var d = Razer.Request(0x1F, Razer.Battery); d[0] = Razer.Success; d[9] = raw; d[88] = Razer.Checksum(d); return [0x00, .. d]; }
         var v4 = ViperReply(184);

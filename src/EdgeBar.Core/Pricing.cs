@@ -29,6 +29,8 @@ public sealed partial class Pricing : IDisposable
     [GeneratedRegex(@"-\d{8}$")] private static partial Regex Dated8Regex();
     [GeneratedRegex(@"-(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$")] private static partial Regex Dated4Regex();
     [GeneratedRegex(@"^(google/)?gemini-\d[\d.]*-pro$")] private static partial Regex GeminiProRegex();
+    [GeneratedRegex(@"^(?<vendor>google/)?gemini[ -](?<family>[a-z]+)(?: \((?:low|medium|high|xhigh)\)|-(?:low|medium|high|xhigh))?$")]
+    private static partial Regex GeminiAliasRegex();
     [GeneratedRegex("^[a-z]+$")] private static partial Regex LowerLettersRegex();
     [GeneratedRegex(@"^(?<base>[a-z0-9.\-]+?)-auto\(.*\)$")] private static partial Regex MaasAutoRegex();
     [GeneratedRegex(@"(-ga)?-(\d{4}|\d{6}|\d{8})$")] private static partial Regex MaasReleaseRegex();
@@ -71,15 +73,13 @@ public sealed partial class Pricing : IDisposable
     private System.Collections.Concurrent.ConcurrentDictionary<string, ModelPrice?> _found = new(StringComparer.Ordinal);
     private System.Collections.Concurrent.ConcurrentDictionary<string, ModelPrice?> _maas = new(StringComparer.Ordinal);
     private System.Collections.Concurrent.ConcurrentDictionary<(string Model, string? PriceModel, byte Kind), MatchedPrice> _matched = new();
-    public int ModelCount { get; private set; }
+    public int ModelCount => Models.Count;
     public DateTimeOffset? UpdatedAt { get; private set; }
     public string? LastError { get; private set; }
     public string? ManualLoadWarning { get; private set; }
     public event Action? Changed;
-    public IReadOnlyList<ModelPrice> Models
-    {
-        get { lock (_sync) return MergedModels().Values.OrderBy(x => x.Model, StringComparer.OrdinalIgnoreCase).ToArray(); }
-    }
+    private volatile IReadOnlyList<ModelPrice> _models = [];
+    public IReadOnlyList<ModelPrice> Models => _models;
     public bool IsManual(string model) { lock (_sync) return _manual.ContainsKey(Normalize(model)); }
     public IReadOnlyList<ModelPrice> ManualModels { get { lock (_sync) return [.. _manual.Values.OrderBy(m => m.Model, StringComparer.OrdinalIgnoreCase)]; } }
     public bool IsStale => UpdatedAt is not { } at || _now() is var now && (at > now || now - at >= RefreshInterval);
@@ -351,7 +351,9 @@ public sealed partial class Pricing : IDisposable
             if (OfficialIds.Contains(Normalize(model.Model)) && _remote.TryGetValue(Normalize(model.Model), out var remote) && ReferenceEquals(remote, model)) unofficial.Add(model);
         _unofficial = unofficial;
         Interlocked.Increment(ref _version);
-        _lookup = lookup; _tiers = tiers; _found = new(StringComparer.Ordinal); _maas = new(StringComparer.Ordinal); _matched = new(); ModelCount = models.Length;
+        _lookup = lookup; _tiers = tiers; _found = new(StringComparer.Ordinal); _maas = new(StringComparer.Ordinal); _matched = new();
+        Array.Sort(models, static (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Model, b.Model));
+        _models = Array.AsReadOnly(models);
         Changed?.Invoke();
     }
     private Dictionary<string, ModelPrice> MergedModels()
@@ -454,6 +456,7 @@ public sealed partial class Pricing : IDisposable
         if (cache.TryGetValue(cacheKey, out var cached)) return cached;
 
         var model = Find(entry.PriceModel ?? entry.Model) ?? (entry.PriceModel is null ? null : Find(entry.Model));
+        model ??= FindGeminiAlias(entry.PriceModel ?? entry.Model);
         if (model is null && MaasName(Normalize(entry.Model)) is { } maas) model = FindMaas(maas);
         else if (model is null && kind == 1)
             model = FindAntigravityBase(entry.PriceModel ?? entry.Model) ?? (entry.PriceModel is { } family ? FindGeminiFamily(family) : null);
@@ -581,6 +584,16 @@ public sealed partial class Pricing : IDisposable
             return tiers.TryGetValue(shape.Family, out var words) && segments[length..].Any(words.Contains) ? null : price;
         }
         return null;
+    }
+    private ModelPrice? FindGeminiAlias(string model)
+    {
+        var key = Normalize(model);
+        if (key is "gemini-4-helium" or "google/gemini-4-helium")
+            return Find("google/gemini-helium") ?? Find("gemini-helium");
+        if (GeminiAliasRegex().Match(key) is not { Success: true } alias) return null;
+        var family = alias.Groups["family"].Value;
+        var direct = Find(alias.Groups["vendor"].Value + "gemini-" + family);
+        return direct ?? (family is "flash" or "pro" ? null : FindGeminiFamily(family));
     }
     private ModelPrice? FindGeminiFamily(string family)
     {

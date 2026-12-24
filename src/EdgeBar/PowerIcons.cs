@@ -17,9 +17,13 @@ internal static class PowerIcons
     };
     private static bool Solid(PowerIcon icon) => icon is PowerIcon.Bolt;
 
-    private static readonly Dictionary<PowerIcon, string[]> Pixels = new()
+    private static readonly Dictionary<PowerIcon, string[][]> Pixels = new()
     {
-        [PowerIcon.Bolt] = ["...###..", "..###...", ".###....", "..#####.", "....###.", "...###..", "..##....", "..#....."],
+        [PowerIcon.Bolt] =
+        [
+            ["....##.", "...##..", "...##..", "..###..", ".####..", ".######", "######.", "..####.", "..###..", "..##...", "..##...", ".##...."],
+            ["...#.", "..##.", ".##..", "####.", ".####", "..##.", ".##..", ".#..."]
+        ],
     };
 
     private static Geometry Frozen(string data) { var geometry = Geometry.Parse(data); geometry.Freeze(); return geometry; }
@@ -51,13 +55,13 @@ internal static class PowerIcons
         return Pens[(color, thickness, kind, dashed)] = pen;
     }
 
-    public static void Draw(DrawingContext drawing, PowerIcon icon, Rect box, string color, PowerStyle style, double ppd, bool dashed = false)
+    public static void Draw(DrawingContext drawing, PowerIcon icon, Rect box, string color, PowerStyle style, double ppd, bool dashed = false, double least = double.NegativeInfinity)
     {
         double size = Math.Min(box.Width, box.Height);
         if (size < 3) return;
         var kind = TreatmentOf(style);
         double x = box.X + (box.Width - size) / 2, y = box.Y + (box.Height - size) / 2;
-        if (kind == Treatment.Pixel) { Pixel(drawing, icon, x, y, size, color, ppd, dashed); return; }
+        if (kind == Treatment.Pixel) { Pixel(drawing, icon, new Rect(x, y, size, size), color, ppd, dashed, least); return; }
         double scale = size / 16;
         double dip = kind switch { Treatment.Round => 1.55, Treatment.Angular => 1.25, _ => 1.35 };
         drawing.PushTransform(MonitorDraw.Placed(new Matrix(scale, 0, 0, scale, x, y)));
@@ -67,12 +71,15 @@ internal static class PowerIcons
         drawing.Pop();
     }
 
-    private static void Pixel(DrawingContext drawing, PowerIcon icon, double x, double y, double size, string color, double ppd, bool dashed)
+    private static void Pixel(DrawingContext drawing, PowerIcon icon, Rect box, string color, double ppd, bool dashed, double least)
     {
-        double cell = Math.Max(1, Math.Round(size / 8 * ppd)) / ppd;
-        double left = Math.Round(x * ppd) / ppd, top = Math.Round(y * ppd) / ppd;
+        double wanted = box.Height * 6 / 7 * ppd;
+        int Square(string[] art) => Math.Max(1, (int)Math.Round(wanted / art.Length, MidpointRounding.AwayFromZero));
+        var rows = Pixels[icon].MinBy(art => Math.Abs(art.Length * Square(art) - wanted))!;
+        double cell = Square(rows) / ppd;
+        double left = CompactLine.Snap(box.X + (box.Width - rows[0].Length * cell) / 2, ppd), top = CompactLine.Snap(box.Y + (box.Height - rows.Length * cell) / 2, ppd);
+        if (left < least) left = Math.Ceiling(least * ppd - 1e-6) / ppd;
         var brush = UI.Brush(color);
-        var rows = Pixels[icon];
         for (int row = 0; row < rows.Length; row++)
             for (int column = 0; column < rows[row].Length; column++)
             {

@@ -28,7 +28,7 @@ public static class Shinetek
     {
         if (r.Length < 7 || r[0] != 0xAA || r[1] != 0x55 || r[2] != 0xCC || r[3] != 0x33) return null;
         if (r[6] == 0) return receiver ? new(null, Asleep: true) : null;
-        return r[6] <= 3 && r[5] is > 0 and <= 100 ? new(r[5], r[6] is 1 or 3) : null;
+        return r[6] <= 3 && r[5] is > 0 and <= 100 ? new(r[5], r.Length > 7 && r[7] == 1) : null;
     }
 
     public static bool Takes(HidShape s) => s.Vendor == Vendor && Products.Any(p => p.Product == s.Product)

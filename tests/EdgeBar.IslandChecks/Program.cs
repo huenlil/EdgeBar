@@ -5,6 +5,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using EdgeBar;
 using EdgeBar.Core;
+using EdgeBar.Core.Notices;
 using EdgeBar.Native;
 
 // The notice window's warm-up on the real IslandNotice (IslandNotice.Prepare shows the window once, far off screen and transparent,
@@ -44,7 +45,7 @@ internal static class Checks
                 MainWindow.CompactHostWidth(1910, 1920, 1120, true, 0) != 1920 ||
                 MainWindow.CompactHostWidth(900, 1920, 1120, true, 1) != 1920)
                 return Fail("lyric changes should reuse the host without clipping the island or its shadow");
-            var quotaApp = new AppEntry { QuotaSource = ProviderId.Codex };
+            var quotaApp = new AppEntry { QuotaSource = ProviderId.Codex, QuotaOnline = true };
             var metric = new UsageMetric(MetricKind.Percent, "week") { Percent = 20 };
             var prior = new ProviderSnapshot(ProviderId.Codex) { Metrics = [metric] };
             var fresh = new ProviderSnapshot(ProviderId.Codex) { Metrics = [metric with { }], UsageNote = "updated" };
@@ -83,6 +84,21 @@ internal static class Checks
             if (window.IsVisible) return Fail("warm-up left the notice window shown");
             if (window.Covering) return Fail("warm-up left the notice window covering the island");
             Console.WriteLine("PASS: the notice window warms up without throwing and ends hidden");
+            var pendingItem = typeof(IslandNotice).GetField("_item", instance)!;
+            AttentionItem Pending(string title) => new()
+            {
+                Lane = "test", Kind = AttentionKind.Notice, Key = "pending",
+                Payload = new Notice { Title = title, IconRef = "test-icon", Picture = "test-picture" }
+            };
+            pendingItem.SetValue(window, Pending("first"));
+            var iconLoaded = typeof(IslandNotice).GetMethod("IconLoaded", instance)!;
+            iconLoaded.Invoke(window, ["test-icon"]);
+            iconLoaded.Invoke(window, ["test-picture"]);
+            var updated = Pending("updated");
+            window.Update(updated);
+            if (!ReferenceEquals(window.Item, updated) || window.IsVisible) return Fail("an early update must wait for the first notice layout");
+            pendingItem.SetValue(window, null);
+            Console.WriteLine("PASS: icons, pictures and updates before the first notice layout");
             // Prepare skips effects until the first layout has supplied a shape.
             var monitor = new DipRect(0, 0, 1920, 1080);
             var shape = CollapsedGeometry.Resolve(app.Settings, CompactStyle.Capsule, monitor, monitor);

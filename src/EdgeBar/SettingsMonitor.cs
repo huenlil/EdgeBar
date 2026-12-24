@@ -27,7 +27,7 @@ public sealed partial class SettingsWindow
             var dots = new StackPanel { Orientation = Orientation.Horizontal };
             foreach (var color in new[] { colors.Performance, colors.Memory, colors.Gpu })
                 dots.Children.Add(new Ellipse { Width = 7, Height = 7, Fill = UI.Brush(color), Margin = new Thickness(0, 0, 3, 0) });
-            var content = new MarkedLine(dots, new BrowserLabel { Text = MonitorColors.Name(palette) }, 3);
+            var content = new MarkedLine(dots, new BrowserLabel { Text = MonitorColors.Name(palette), TextWrapping = TextWrapping.NoWrap }, 3);
             string help = palette == MonitorPalette.Theme
                 ? Loc.S("settingsmonitor.takes_the_colors_of_the_panel")
                 : Loc.S("settingsmonitor.sets_every_color_to_the_scheme", MonitorColors.Name(palette));

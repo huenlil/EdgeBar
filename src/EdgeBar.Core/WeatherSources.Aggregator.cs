@@ -263,14 +263,20 @@ public static class WeatherAggregator
 
         var cityKey = WeatherKeys.CacheKey(city, requested);
         var historyKey = WeatherHourHistory.Key(city, sourceId);
+        string nowKey = HourKey(localStart);
+        var currentOwner = owners.GetValueOrDefault(WeatherDomain.Current);
+        bool sameOwner = currentOwner is not null && owners.GetValueOrDefault(WeatherDomain.Hourly) is { } hourlyOwner
+            && currentOwner.Info.Id == hourlyOwner.Info.Id;
+        if (sameOwner && currentOwner is not OpenMeteoSource && ObservedHour(current, zone, city, localStart) is { } observedPoint)
+            WeatherHourHistory.Observe(historyKey, observedPoint, nowKey);
         var local = WeatherHourHistory.Read(historyKey);
         if (local.Count == 0) local = WeatherHourHistory.Read(cityKey);
+        string todayStart = WeatherClock.DateKey(today);
         foreach (var (time, point) in local)
             if (!hours.TryGetValue(time, out var fresh) || !fresh.HasData()) hours[time] = point;
-        string nowKey = HourKey(localStart);
+            else if (point.ObservedAt is not null && string.CompareOrdinal(time, todayStart) >= 0) hours[time] = WeatherHourHistory.Overlay(point, fresh);
         if ((!hours.TryGetValue(nowKey, out var thisHour) || !thisHour.HasData())
-            && owners.GetValueOrDefault(WeatherDomain.Current) is { } currentOwner && owners.GetValueOrDefault(WeatherDomain.Hourly) is { } hourlyOwner
-            && currentOwner.Info.Id == hourlyOwner.Info.Id && current.ObservedAt is { } observed && (anchor - observed).Duration() <= TimeSpan.FromHours(1)
+            && sameOwner && current.ObservedAt is { } observed && (anchor - observed).Duration() <= TimeSpan.FromHours(1)
             && FromCurrent(nowKey, current) is { } observedHour && observedHour.HasData())
             hours[nowKey] = observedHour;
         if (air is not null && air.HourAqi.Count > 0)
@@ -392,6 +398,17 @@ public static class WeatherAggregator
         any |= Set<double>(ref target.NightPrecipMm, source.NightPrecipMm) | Set<int>(ref target.NightRainProb, source.NightRainProb);
         any |= Set<double>(ref target.NightCloudPercent, source.NightCloudPercent);
         return any;
+    }
+
+    internal static HourPoint? ObservedHour(CurrentPart current, string? zone, City city, DateTimeOffset now)
+    {
+        if (current is not { ObservedAt: { } observed, Temperature: not null }) return null;
+        var at = observed.ToOffset(WeatherClock.Offset(zone, city, observed));
+        string nowKey = HourKey(now), nearest = HourKey(at.AddMinutes(30)), hour = string.CompareOrdinal(nearest, nowKey) <= 0 ? nearest : HourKey(at);
+        if (string.CompareOrdinal(hour, nowKey) > 0) return null;
+        var point = FromCurrent(hour, current);
+        point.ObservedAt = at;
+        return point;
     }
 
     private static HourPoint FromCurrent(string time, CurrentPart current) => new()

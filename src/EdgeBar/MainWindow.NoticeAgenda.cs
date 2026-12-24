@@ -80,6 +80,7 @@ public partial class MainWindow
 
     private NoticeOffer OfferOf(Notice notice, DateTime now)
     {
+        if (IsSession(notice)) return new(NoticeAgendaRead.None, [], null, null);
         var code = NoticeCodes.Code(notice, Settings.NoticeCodeCopy);
         if (!AgendaOffered || notice.AgendaDismissed || AgendaReminders.Owns(notice)) return new(NoticeAgendaRead.None, [], null, code);
         var read = AgendaRead(notice);

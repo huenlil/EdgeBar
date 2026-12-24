@@ -239,11 +239,11 @@ public sealed class LogReader
                 var usage = usageInfo.Get("last_token_usage");
                 if (usage.ValueKind != JsonValueKind.Object || time < item.Cutoff) return;
                 long input = usage.Get("input_tokens").Count(), cached = Math.Min(input, usage.Get("cached_input_tokens").Count());
-                var write = usage.Get("cache_write_input_tokens").Count();
+                var write = Math.Min(input - cached, usage.Get("cache_write_input_tokens").Count());
                 var output = usage.Get("output_tokens").Count();
                 Span<byte> digest = stackalloc byte[32];
                 HashCodexUsage(identity.Length > 0 ? JsonMarshal.GetRawUtf8Value(cumulative) : default, JsonMarshal.GetRawUtf8Value(usage), digest);
-                Add(item, new($"codex:{time:O}:{Convert.ToHexString(digest[..16])}", time.Value, item.Model, input - cached, cached, write, 0, output));
+                Add(item, new($"codex:{time:O}:{Convert.ToHexString(digest[..16])}", time.Value, item.Model, input - cached - write, cached, write, 0, output));
             }
             else
             {

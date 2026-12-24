@@ -96,13 +96,12 @@ internal sealed class GamingBatteries(Dispatcher dispatcher, Action<DeviceSource
                 bool xbox360 = vendor == Flydigi.MicrosoftVendor && product == Flydigi.Xbox360Product && left == 1000 && capacity == 1000;
                 bool placeholder = Flydigi.WindowsPlaceholder(vendor, product, xbox360 ? HidName(vendor, product) : null, left, capacity);
                 if (placeholder && Flydigi.ReadOverHid(vendor, product)) continue;
-                int? percent = !placeholder && left is { } remaining && capacity is { } full && full > 0
-                    ? Devices.Clamp((int)Math.Round(remaining * 100.0 / full)) : null;
+                var read = placeholder ? new BatteryRead(null) : GamepadBattery.Read(vendor, product, left, capacity, battery.DesignCapacityInMilliwattHours);
                 string hardware = Devices.Hardware(controller.HardwareVendorId, controller.HardwareProductId);
                 string name = controller.DisplayName is { Length: > 0 } display ? display : Loc.S("gamingbatteries.game_controller");
-                devices.Add(new DeviceBattery(key, name, DeviceKind.Controller, DeviceSource.Gaming, percent)
+                devices.Add(new DeviceBattery(key, name, DeviceKind.Controller, DeviceSource.Gaming, read.Percent)
                 {
-                    Charging = battery.Status == Windows.System.Power.BatteryStatus.Charging, Hardware = hardware
+                    Charging = battery.Status == Windows.System.Power.BatteryStatus.Charging, Accuracy = read.Accuracy, Hardware = hardware
                 });
             }
         }

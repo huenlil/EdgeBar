@@ -1547,10 +1547,12 @@ public partial class MainWindow
         AutomationProperties.SetName(block, text);
         return block;
     }
+    private CompactMusicText CompactTextMode => _trackInPart ? CompactMusicText.Title : Settings.MusicText;
     private string CompactMusicLine(MediaTrack track)
     {
-        if (Settings.MusicText == CompactMusicText.None) return "";
-        if (_trackInPart || Settings.MusicText == CompactMusicText.Title) return TrackCaption(track);
+        var mode = CompactTextMode;
+        if (mode == CompactMusicText.None) return "";
+        if (mode == CompactMusicText.Title) return TrackCaption(track);
         _compactLyric = CurrentLyrics(track).Current;
         return CompactLyricText(track, _compactLyric);
     }
@@ -1600,6 +1602,7 @@ public partial class MainWindow
         string text = showingSounding
             ? (Settings.MusicText == CompactMusicText.None ? "" : CompactSoundingLabel(soundingApp!))
             : (media && !hideText ? CompactMusicLine(_mediaTrack!) : "");
+        bool steadyText = showingSounding ? Settings.MusicText != CompactMusicText.None : (media && !hideText && CompactTextMode != CompactMusicText.None);
         _compactSoundingKey = showingSounding ? $"{soundingApp!.Key}|{CompactSoundingLabel(soundingApp)}" : "";
         var apps = Settings.ShowsSummary(EffectiveStyle) ? Settings.EnabledApps : [];
         var steadyItems = Settings.ShowsSummary(EffectiveStyle) ? QuotaRings(Settings.EnabledApps) : [];
@@ -1632,11 +1635,10 @@ public partial class MainWindow
             double devicesLeast = devices is null ? 0 : Math.Min(devicesWhole, DevicePixels.Up(devices.LeastWidth, dpi));
             double agendaLeast = agenda is null ? 0 : Math.Min(agendaWidth, CompactAgendaLeast(scale));
             leastFace = FixedFace(scale, clock?.ReservedWidth ?? 0, transferWidth, devicesLeast, weatherWidth, noticesLeast, agendaLeast, dockWidth);
-            bool textShown = hasMusic && !hideText && Settings.MusicText != CompactMusicText.None;
             double ringNeed = apps.Count > 0 ? CompactMusicLayout.RingSizeFor(ringDiameter, scale) : 0, readingNeed = CompactSpacing.Minimum(strip?.ItemWidths() ?? [], strip?.Gap ?? 0);
             double ringsWhole = apps.Count == 0 ? 0 : apps.Count * ringNeed + (apps.Count - 1) * CompactMusicLayout.Whole(8 * CompactMusicLayout.SafeScale(scale));
             double readingsWhole = strip is null ? 0 : Math.Max(readingNeed, strip.PreferredWidth);
-            double lack = CompactMusicLayout.RequiredWidth(scale, hasMusic, textShown, fixedFace, ringsWhole, readingsWhole, equalizer, Settings.EqualizerBars, showCover) - given;
+            double lack = CompactMusicLayout.RequiredWidth(scale, hasMusic, steadyText, fixedFace, ringsWhole, readingsWhole, equalizer, Settings.EqualizerBars, showCover) - given;
             if (lack > .5)
             {
                 var gives = ShrinkShares(lack, [(ringsWhole + readingsWhole, ringNeed + readingNeed), (noticesWhole, noticesLeast), (devicesWhole, devicesLeast), (agendaWidth, agendaLeast)]);
@@ -1657,7 +1659,6 @@ public partial class MainWindow
             ? new QuotaStrip(QuotaDetailItems(apps), layout, detailGap, dpi, Look) : null;
         var steadyQuotaStrip = quotaStrip;
         int steadyRings = apps.Count;
-        bool steadyText = hasMusic && !hideText && Settings.MusicText != CompactMusicText.None;
         double wanted = CompactMusicLayout.NaturalWidth(scale, hasMusic, steadyRings, steadyText, fixedFace, strip?.PreferredWidth ?? 0, dpi, equalizer, Settings.EqualizerBars, showCover, ringDiameter, ringsWidth: steadyQuotaStrip?.PreferredWidth ?? 0);
         double textSlot = 0;
         double steadyWanted = wanted;
@@ -1822,7 +1823,7 @@ public partial class MainWindow
         CompactRings.Children.Add(grid); UpdateMusicTimer();
         _stripShowing = false; UpdateMonitorDemand();
     }
-    private void SlideCompactRow(double delta, int duration, Track track, IEasingFunction easing)
+    private void SlideCompactRow(double delta, int duration, Track track, IEasingFunction easing, CompactResize resize)
     {
         if (duration <= 0 || !double.IsFinite(delta) || Math.Abs(delta) < .5 || _compactMarquee is not { } title
             || CompactRings.Children.Count == 0 || CompactRings.Children[0] is not Grid grid) return;
@@ -1837,17 +1838,15 @@ public partial class MainWindow
             var own = part.RenderTransform;
             part.RenderTransform = own is null || own.Value.IsIdentity ? shift : new TransformGroup { Children = { own, shift } };
             var slideAnim = Timed(new DoubleAnimation { To = 0, EasingFunction = easing }, duration, track);
-            Timeline.SetDesiredFrameRate(slideAnim, 30);
-            shift.BeginAnimation(TranslateTransform.XProperty, slideAnim);
+            resize.Add(shift, TranslateTransform.XProperty, slideAnim);
         }
         if (delta <= 0 || !double.IsFinite(title.Width) || !double.IsFinite(title.Height)) return;
         double held = Math.Max(0, title.Width - delta);
         var room = new RectangleGeometry(new Rect((title.Width - held) / 2, 0, held, title.Height));
         title.Clip = room;
         var open = Timed(new RectAnimation { To = new Rect(0, 0, title.Width, title.Height), EasingFunction = easing }, duration, track);
-        Timeline.SetDesiredFrameRate(open, 30);
         open.Completed += (_, _) => { if (ReferenceEquals(title.Clip, room)) title.Clip = null; };
-        room.BeginAnimation(RectangleGeometry.RectProperty, open);
+        resize.Add(room, RectangleGeometry.RectProperty, open);
     }
     private (IReadOnlyList<double?> Shares, string Color, string Tip, string Letter, bool Stale)[] QuotaRings(IReadOnlyList<AppEntry> apps) => apps.Select(entry =>
     {

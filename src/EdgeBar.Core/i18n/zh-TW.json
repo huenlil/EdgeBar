@@ -2120,7 +2120,7 @@
   "settingsmusic.while_music_is_paused_the_chosen": "音樂暫停時，收起狀態下隱藏所選內容，恢復播放後重新顯示。「文字」指按「中間文字」顯示的歌名或歌詞；「全部」指文字和封面，不包括律動條。",
   "settingsmusic.while_music_plays": "播放音樂時",
   "settingsmusic.whole_island": "整個島",
-  "settingsmusic.with_music_area_the_title_and": "選擇「音樂區域」時，歌名和歌手在音樂區域的文字位置顯示幾秒，代替歌詞，之後恢復。「中間文字」為「無」時仍顯示在整個島上。",
+  "settingsmusic.with_music_area_the_title_and": "選擇「音樂區域」後，即使「中間文字」設為「無」，切歌時也會在音樂區域顯示幾秒歌名和歌手，隨後恢復原樣。關閉「劉海／膠囊顯示音樂」時，提示會顯示在整個島上。",
   "settingsmusic.words_shown": "顯示文字",
   "settingsnotices_apps.a_program_shows_here_once_it": "程序用 edgebar-cli 傳來提示後，才會出現在這裡。",
   "settingsnotices_apps.add": "添加 ",

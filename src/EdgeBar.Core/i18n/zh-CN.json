@@ -2120,7 +2120,7 @@
   "settingsmusic.while_music_is_paused_the_chosen": "音乐暂停时，收起状态下隐藏所选内容，恢复播放后重新显示。“文字”指按“中间文字”显示的歌名或歌词；“全部”指文字和封面，不包括律动条。",
   "settingsmusic.while_music_plays": "播放音乐时",
   "settingsmusic.whole_island": "整个岛",
-  "settingsmusic.with_music_area_the_title_and": "选择“音乐区域”时，歌名和歌手在音乐区域的文字位置显示几秒，代替歌词，之后恢复。“中间文字”为“无”时仍显示在整个岛上。",
+  "settingsmusic.with_music_area_the_title_and": "选择“音乐区域”后，即使“中间文字”设为“无”，切歌时也会在音乐区域显示几秒歌名和歌手，随后恢复原样。关闭“正在播放的音乐”时，提示会显示在整个岛上。",
   "settingsmusic.words_shown": "显示文字",
   "settingsnotices.a_file_of_your_own_of": "。~/.local/bin 中已有你自己的同名文件，未改动它",
   "settingsnotices.a_program_can_be_listed_here": "程序第一次用 edgebar-cli 发来提示后，这里才能列出它的名称。这些提示默认都会接收；要单独关闭或调整某个程序，请在“管理来源”中选出它。",

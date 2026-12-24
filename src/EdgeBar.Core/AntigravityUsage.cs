@@ -421,6 +421,8 @@ public sealed partial class AntigravityUsage
         display = display.Trim();
         if (display.Length == 0) return response.Length > 0 ? new(response, null) : null;
         var price = response.Length > 0 && response != display ? response : null;
+        if (price is not null && !price.EndsWith("-orchestrator", StringComparison.OrdinalIgnoreCase)
+            && !price.EndsWith("-worker-agy", StringComparison.OrdinalIgnoreCase)) return new(display, price);
         if (ParenNameRegex().Match(display) is { Success: true } named)
         {
             string outer = named.Groups["outer"].Value.Trim(), inner = named.Groups["inner"].Value.Trim();

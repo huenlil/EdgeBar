@@ -2120,7 +2120,7 @@
   "settingsmusic.while_music_is_paused_the_chosen": "While music is paused, the chosen part is hidden when collapsed and comes back when playback resumes. \"Text\" is the title or lyric shown by \"Middle text\"; \"Both\" is the text and the cover, not the equalizer.",
   "settingsmusic.while_music_plays": "While music plays",
   "settingsmusic.whole_island": "Whole island",
-  "settingsmusic.with_music_area_the_title_and": "With Music area, the title and artist show for a few seconds where the music part's words are, in place of the lyric, which then comes back. With Middle text set to None, they still show across the whole island.",
+  "settingsmusic.with_music_area_the_title_and": "With Music area selected, the title and artist appear briefly in the music area even when Middle text is set to None. If Music now playing is off, the notice uses the whole island.",
   "settingsmusic.words_shown": "Words shown",
   "settingsnotices.a_file_of_your_own_of": ". A file of your own of the same name in ~/.local/bin was left as it is",
   "settingsnotices.a_program_can_be_listed_here": "A program can be listed here only once its first notice through edgebar-cli has given its name. Its notices are received by default; to turn one off or set it apart, choose it in Manage sources.",

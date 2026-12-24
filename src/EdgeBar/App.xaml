@@ -157,7 +157,7 @@
             <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
             <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
               <Border Background="Transparent">
-                <Border x:Name="Handle" Width="3" HorizontalAlignment="Right" Background="{DynamicResource PanelScrollThumb}" CornerRadius="{DynamicResource PanelR3}" Margin="0,2,1,2" Opacity="{DynamicResource PanelScrollThumbRest}"/>
+                <Border x:Name="Handle" Width="3" HorizontalAlignment="Right" Background="{DynamicResource PanelScrollThumb}" CornerRadius="{DynamicResource PanelR3}" Margin="0,2,0,2" Opacity="{DynamicResource PanelScrollThumbRest}"/>
               </Border>
               <ControlTemplate.Triggers>
                 <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" Value="True">

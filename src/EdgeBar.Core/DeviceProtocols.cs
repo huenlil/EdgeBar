@@ -182,6 +182,21 @@ public static class Razer
     }
     public static int Percent(byte raw) => raw * 100 / 255;
 
+    public static readonly IReadOnlySet<int> ReplaceableCell = new HashSet<int>
+    {
+        0x0083, 0x0082,
+        0x0094, 0x0095, 0x00E0, 0x00E1,
+        0x009A, 0x009B,
+        0x009C, 0x009D,
+        0x00B4, 0x00B5,
+        0x00B8,
+        0x00B9, 0x00BA,
+    };
+    private static readonly HashSet<string> ReplaceableCellHardware = [.. ReplaceableCell.Select(product => Devices.Hardware(Vendor, product))];
+    public static BatteryRead Level(string? hardware, int percent)
+        => hardware is null || !ReplaceableCellHardware.Contains(hardware) ? new(percent)
+            : new(percent < 10 ? percent : percent / 10 * 10, Accuracy: BatteryAccuracy.Steps);
+
     public sealed record Model(int Product, string Name, byte Transaction, int Interface, int WaitMicroseconds, DeviceKind Kind = DeviceKind.Mouse);
     public static readonly IReadOnlySet<int> NoCharging = new HashSet<int> { 0x0062, 0x0083, 0x0094, 0x0095, 0x00E0, 0x009C, 0x00B4, 0x00B8, 0x00B9, 0x00D3, 0x00D4 };
 
