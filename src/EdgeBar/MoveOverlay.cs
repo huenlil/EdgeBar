@@ -301,7 +301,7 @@ internal sealed class MoveGhost : FrameworkElement
                 MoveLook.Surface(drawing, bar, 1, veil: false, look: Look);
                 MoveLook.Outline(drawing, bar, 1, hangs: false, look: Look);
                 double size = MoveLook.IconSize(28);
-                MoveLook.Icon(drawing, new Point(docked.Along, _start.Gap + docked.Depth + 4 + size / 2), size, fill, look: Look);
+                MoveLook.Icon(drawing, docked.Depth >= 20 ? new Point(docked.Along, _start.Gap + docked.Depth / 2) : new Point(docked.Along, _start.Gap + docked.Depth + 4 + size / 2), size, fill, look: Look);
             }
             else
             {

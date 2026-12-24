@@ -10,7 +10,7 @@ public partial class MainWindow
     private Point _monitorOriginPx;
 
     private CompactStyle RestStyle => !_preview && Settings.Behavior(_context, _host.App.Name, _host.App.Path, _host.BackgroundKind) == WindowBehavior.Line ? CompactStyle.Line : Settings.Style;
-    private CompactStyle? LineIsland => _preview || RestStyle != CompactStyle.Line ? null
+    private CompactStyle? LineIsland => _preview || IsIconHidden || RestStyle != CompactStyle.Line ? null
         : Settings.LineOpens switch { IndicatorOpens.Capsule => CompactStyle.Capsule, IndicatorOpens.Notch => CompactStyle.Notch, _ => null };
     private bool LineOpensIsland => LineIsland is not null;
     private bool IslandFromLine => _peek.Active && LineOpensIsland;
@@ -32,7 +32,7 @@ public partial class MainWindow
     private void StartPeekLeave() { _leave.Stop(); _leave.Interval = TimeSpan.FromMilliseconds(Math.Max(1, Settings.CloseDelay)); _leave.Start(); }
     private void KeepPeekCurrent()
     {
-        if ((_peek.Active || _peek.Resting) && (!LineOpensIsland || IsSuppressed)) _peek.Reset();
+        if ((_peek.Active || _peek.Resting) && (!LineOpensIsland || IsSuppressed || IsIconHidden)) _peek.Reset();
     }
     private void PeekPanelClosed()
     {

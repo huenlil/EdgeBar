@@ -36,7 +36,7 @@ public partial class MainWindow
         return (box, stretch);
     }
 
-    internal DipRect CompactHoverZone => CollapsedHover.Zone(Collapsed.Style, Collapsed.Surface,
+    internal DipRect CompactHoverZone => IsIconHidden ? Collapsed.Surface : CollapsedHover.Zone(Collapsed.Style, Collapsed.Surface,
         Collapsed.Style == CompactStyle.Capsule && _frame.Edge != ScreenEdge.Top ? 0 : WorkDip.Y);
 
     private Rect HoverZoneOnStage()
@@ -143,7 +143,7 @@ public partial class MainWindow
 
     internal Rect? CompactPartBounds(CompactPart part)
     {
-        if (_expanded || Collapsed.Style == CompactStyle.Line || !CompactRings.IsVisible || PresentationSource.FromVisual(Stage) is null) return null;
+        if (_expanded || IsIconHidden || Collapsed.Style == CompactStyle.Line || !CompactRings.IsVisible || PresentationSource.FromVisual(Stage) is null) return null;
         var surface = new Rect(Collapsed.Surface.X, Collapsed.Surface.Y, Math.Max(0, Collapsed.Surface.Width), Math.Max(0, Collapsed.Surface.Height));
         Rect found = Rect.Empty;
         foreach (var element in HoverPartElements(CompactRings))

@@ -33,7 +33,7 @@ public partial class MainWindow
         bool shown = _expanded && IsMonitorPage && IsVisible && !IsSuppressed;
         bool page = shown && !DisplayPower.Unseen;
         bool canRead = IsVisible && !IsSuppressed && !DisplayPower.Unseen;
-        bool heldStrip = canRead && StripNeedsSystem && EffectiveStyle != CompactStyle.Line && (_compactStrip is not null || StripAwaits());
+        bool heldStrip = canRead && !IsIconHidden && StripNeedsSystem && EffectiveStyle != CompactStyle.Line && (_compactStrip is not null || StripAwaits());
         bool strip = heldStrip && !_expanded;
         bool ahead = canRead && !_expanded && EffectiveStyle == CompactStyle.Line && StripNeedsSystem
             && LineIsland is { } island && Settings.ShowsMonitor(island);

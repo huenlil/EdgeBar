@@ -109,5 +109,7 @@
     <Compile Include="..\..\src\EdgeBar\AgendaWrapRow.cs" Link="AgendaWrapRow.cs" />
     <!-- The notices' sounds: how a clip and a file are read, and on a machine with an output device, that one plays. -->
     <Compile Include="..\..\src\EdgeBar\Native\NoticeSoundPlayer.cs" Link="NoticeSoundPlayer.cs" />
+    <Compile Include="..\..\src\EdgeBar\EdgeBarIcon.cs" Link="EdgeBarIcon.cs" />
+    <EmbeddedResource Include="..\..\src\EdgeBar\Assets\EdgeBar.ico" LogicalName="EdgeBar.Assets.EdgeBar.ico" />
   </ItemGroup>
 </Project>

@@ -139,5 +139,53 @@ internal static class CollapsedGeometryTests
         check("Collapsed sizes load legacy defaults and survive saving and loading",
             legacyDefaults && again.CapsuleWidth == 420 && again.LineThickness == 5.5 && again.NotchOffsetX == -120
             && File.ReadAllText(store.FilePath).Contains("\"CapsuleTop\": 5"));
+
+        var iconNotch = CollapsedGeometry.Icon(defaults, CompactStyle.Notch, monitor, work);
+        var iconCapsule = CollapsedGeometry.Icon(defaults, CompactStyle.Capsule, monitor, work);
+        var iconLine = CollapsedGeometry.Icon(defaults, CompactStyle.Line, monitor, work);
+        var movedIconNotch = CollapsedGeometry.Icon(moved, CompactStyle.Notch, monitor, work);
+        var movedIconCapsule = CollapsedGeometry.Icon(moved, CompactStyle.Capsule, monitor, work);
+        var movedIconLine = CollapsedGeometry.Icon(moved, CompactStyle.Line, monitor, work);
+        var offsetNotch = new AppSettings { NotchOffsetX = 120 };
+        var scaledNotch = CollapsedGeometry.Icon(new AppSettings { NotchHeight = 40 }, CompactStyle.Notch, monitor, work, panelScale: 1.5);
+        var tallCapsule = CollapsedGeometry.Icon(new AppSettings { CapsuleHeight = 48 }, CompactStyle.Capsule, monitor, work);
+        var iconLineWork = CollapsedGeometry.Icon(defaults, CompactStyle.Line, monitor, leftBar);
+        var iconLineScreen = CollapsedGeometry.Icon(defaults, CompactStyle.Line, monitor, leftBar, lineOverTaskbar: true);
+        var (placedOffset, placedTop) = CollapsedMove.CapsulePlace(200, 80, iconCapsule.Surface.Width, work);
+        var placedSettings = new AppSettings { CapsuleOffsetX = placedOffset, CapsuleTop = placedTop };
+        var placedIcon = CollapsedGeometry.Icon(placedSettings, CompactStyle.Capsule, monitor, work);
+        var placedFull = CollapsedGeometry.Resolve(placedSettings, CompactStyle.Capsule, monitor, work);
+        check("Single-icon geometry matches style defaults, preserves centers and offsets, scales, and respects taskbar docking",
+            iconNotch.Surface == new DipRect(928, 0, 64, 32) && iconNotch.Shoulder == 16 && iconNotch.ContentWidth == 32 && iconNotch.BottomRadius == 12 && iconNotch.TopRadius == 0
+            && iconCapsule.Surface == new DipRect(944, 5, 32, 32) && iconCapsule.Shoulder == 0 && iconCapsule.BottomRadius == 16 && iconCapsule.TopRadius == 16
+            && iconLine.Surface == new DipRect(944, 4, 32, 32) && iconLine.Shoulder == 0 && iconLine.BottomRadius == 16 && iconLine.TopRadius == 16
+            && Near(movedIconNotch.Surface.X, 1856) && Near(movedIconCapsule.Surface.X, 0) && Near(movedIconLine.Surface.X + 16, 1060)
+            && Near(CollapsedGeometry.Icon(offsetNotch, CompactStyle.Notch, monitor, work).Surface.X + 32,
+                CollapsedGeometry.Resolve(offsetNotch, CompactStyle.Notch, monitor, work).Surface.X + CollapsedGeometry.Resolve(offsetNotch, CompactStyle.Notch, monitor, work).Surface.Width / 2)
+            && scaledNotch.Surface == new DipRect((1920 - 108) / 2.0, 0, 108, 60) && Near(scaledNotch.Shoulder, 24) && Near(scaledNotch.ContentWidth, 60)
+            && tallCapsule.Surface.Width == 48 && tallCapsule.Surface.Height == 48 && tallCapsule.BottomRadius == 24 && tallCapsule.TopRadius == 24
+            && Near(iconLineWork.Surface.Y, 44) && Near(iconLineWork.Surface.X, 60 + (1860 - 32) / 2.0)
+            && Near(iconLineScreen.Surface.Y, 4) && Near(iconLineScreen.Surface.X, (1920 - 32) / 2.0)
+            && Near(placedIcon.Surface.X, 200) && Near(placedIcon.Surface.Y, 80)
+            && Near(placedIcon.Surface.X + placedIcon.Surface.Width / 2, placedFull.Surface.X + placedFull.Surface.Width / 2)
+            && Near(placedIcon.Surface.Y, placedFull.Surface.Y));
+
+        bool iconDegenerate = true;
+        foreach (var style in Enum.GetValues<CompactStyle>())
+        {
+            try
+            {
+                foreach (var (m, w) in new[] { (new DipRect(0, 0, 0, 0), new DipRect(0, 0, 0, 0)), (new DipRect(0, 0, double.NaN, -5), new DipRect(double.NaN, 0, 10, 10)),
+                    (new DipRect(0, 0, 100, 20), new DipRect(500, 500, 10, 10)) })
+                {
+                    var shape = CollapsedGeometry.Icon(defaults, style, m, w);
+                    var r = shape.Surface;
+                    double[] values = [r.X, r.Y, r.Width, r.Height, shape.Scale, shape.Inset, shape.ContentWidth];
+                    iconDegenerate &= values.All(double.IsFinite) && values.All(v => v >= 0);
+                }
+            }
+            catch (Exception) { iconDegenerate = false; }
+        }
+        check("Single-icon geometry handles empty or invalid monitors without throwing", iconDegenerate);
     }
 }

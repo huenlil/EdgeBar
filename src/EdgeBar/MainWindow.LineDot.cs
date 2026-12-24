@@ -23,7 +23,7 @@ public partial class MainWindow
     private double LineDotReach => _lineDot is { Visibility: Visibility.Visible } dot && Collapsed.Style == CompactStyle.Line
         ? System.Windows.Controls.Canvas.GetLeft(dot) - Island.ActualWidth + dot.Width : 0;
 
-    private bool LineDotWanted => !_expanded && Collapsed.Style == CompactStyle.Line && Settings.NoticeLineDot
+    private bool LineDotWanted => !_expanded && !IsIconHidden && Collapsed.Style == CompactStyle.Line && Settings.NoticeLineDot
         && Settings.NoticesOn && _app.Notices is { } center && UnreadCount(center.Hub) > 0;
 
     private void PlaceLineDot(bool indicator, double width, double height, double top, int duration, Track track, IEasingFunction easing)

@@ -55,7 +55,7 @@ public partial class MainWindow
     private void NoteCollapsedWidth(CollapsedShape before, double pixelsPerDipBefore)
     {
         var now = Collapsed;
-        if (_expanded || !IsVisible || now.Style == CompactStyle.Line || before.Style != now.Style || pixelsPerDipBefore != _pixelsPerDip
+        if (_expanded || !IsVisible || IsIconHidden || now.Style == CompactStyle.Line || before.Style != now.Style || pixelsPerDipBefore != _pixelsPerDip
             || before.Scale != now.Scale || before.Surface.Height != now.Surface.Height || Math.Abs(before.Surface.Width - now.Surface.Width) < .01) return;
         if (!_flow.NoteChange(Eased.Now)) return;
         _flowHold ??= new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = TimeSpan.FromSeconds(RowFlow.Hold) };

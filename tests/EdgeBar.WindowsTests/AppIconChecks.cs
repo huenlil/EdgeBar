@@ -1,5 +1,6 @@
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using EdgeBar;
 using EdgeBar.Native;
 
 // Regression (8c599687): distinguishes a shell-centered small icon inside a 128px square from a real app icon.
@@ -13,6 +14,14 @@ internal static class AppIconChecks
             !ShellAppIcon.SmallInMiddle(Square(128, 12, 104, frameAlpha: 0))
             && !ShellAppIcon.SmallInMiddle(Square(128, 30, 48, frameAlpha: 0))
             && !ShellAppIcon.SmallInMiddle(Square(128, 0, 0, frameAlpha: 0)));
+
+        bool iconFramesOk = true;
+        foreach (int wanted in new[] { 16, 20, 32, 48 })
+        {
+            var icon = EdgeBarIcon.Load(wanted);
+            iconFramesOk &= icon is not null && icon.IsFrozen && icon.PixelWidth >= wanted && icon.PixelHeight == icon.PixelWidth;
+        }
+        check("edgebar icon: embedded icon loads frozen square frames at requested sizes", iconFramesOk);
     }
 
     private static BitmapSource Square(int size, int start, int length, byte frameAlpha)

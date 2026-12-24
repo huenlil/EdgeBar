@@ -137,6 +137,7 @@ public partial class MainWindow : Window
         InitializeAgendaStrip();
         InitializeDock();
         InitializeResize();
+        InitializeIconHide();
         InitializeScale();
         InitializeShadow();
         InitializeThemeFade();
@@ -193,13 +194,7 @@ public partial class MainWindow : Window
         Closed += (_, _) => { CancelMove(); _escapeDismissal?.Dispose(); _virtualDesktops?.Dispose(); _host.Dispose(); _taskbarMirror.Dispose(); _glassController?.Dispose(); _hover.Stop(); _leave.Stop(); _pointerTrack.Stop(); _pageSwitchHold.Stop(); _clock.Stop(); _seconds.Stop(); _refresh.Stop(); _clipSettle?.Stop(); };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) { WindowState = WindowState.Normal; SetExpanded(false); } };
         MouseWheel += PanelWheel;
-        PreviewMouseLeftButtonDown += (_, e) =>
-        {
-            if (e.ClickCount != 3 || !_expanded || !ClockLabel.IsVisible || ClockLabel.ActualWidth <= 0) return;
-            var at = e.GetPosition(ClockLabel);
-            const double room = 4;
-            if (at.X >= -room && at.Y >= -room && at.X <= ClockLabel.ActualWidth + room && at.Y <= ClockLabel.ActualHeight + room) ShowMemoryMark(_app.ReleaseMemoryNow());
-        };
+        PreviewMouseLeftButtonDown += (_, e) => HandlePreviewLeftButtonDown(e);
         AttachMusicGestures();
         AttachIconSettingsRightClick();
         MouseRightButtonUp += (_, e) =>
@@ -208,6 +203,7 @@ public partial class MainWindow : Window
             if (!_expanded)
             {
                 if (!Island.IsMouseOver) return;
+                if (IsIconHidden) { _app.OpenSettingsPage(1); e.Handled = true; return; }
                 var part = HoverPartAt(e.GetPosition(Stage).X)?.Part;
                 if (part?.Page is { } targetPage) OpenSettingsForPage(targetPage);
                 else _app.OpenSettingsPage(1);
@@ -250,7 +246,7 @@ public partial class MainWindow : Window
     private Rect? OccupiedArea()
     {
         if (Settings.Occupied == WindowBehavior.Normal) return null;
-        if (Collapsed.Style == Settings.Style && !IslandFromLine && _pixelsPerDip > 0 && Collapsed.Surface.Width > 0 && Collapsed.Surface.Height > 0)
+        if (Collapsed.Style == Settings.Style && !IslandFromLine && !IsIconHidden && _pixelsPerDip > 0 && Collapsed.Surface.Width > 0 && Collapsed.Surface.Height > 0)
         {
             var r = _frame.ToScreen(Collapsed.Surface);
             _ownArea = new Rect((MonitorBoundsDip.X + r.X) * _pixelsPerDip, (MonitorBoundsDip.Y + r.Y) * _pixelsPerDip,
@@ -337,7 +333,7 @@ public partial class MainWindow : Window
     private static TimeSpan SecondDelay(DateTime now) => TimeSpan.FromMilliseconds(1000 - now.Millisecond + 20);
     private void ApplySecondClock()
     {
-        bool run = !_expanded && Settings.ClockSeconds && Settings.ShowsClock(EffectiveStyle) && SurfaceOnScreen;
+        bool run = !_expanded && !IsIconHidden && Settings.ClockSeconds && Settings.ShowsClock(EffectiveStyle) && SurfaceOnScreen;
         if (run && !_seconds.IsEnabled)
         {
             var now = DateTime.Now;
@@ -552,6 +548,15 @@ public partial class MainWindow : Window
     }
     private CollapsedShape ShapeFor(CompactStyle style)
     {
+        if (IsIconHidden)
+        {
+            if (style == CompactStyle.Capsule && _frame.Edge != ScreenEdge.Top)
+            {
+                var onScreen = CollapsedGeometry.Icon(Settings, style, _screenMonitor, _screenWork, _scale);
+                return onScreen with { Surface = _frame.FromScreen(onScreen.Surface) };
+            }
+            return CollapsedGeometry.Icon(Settings, style, MonitorBoundsDip, WorkDip, _scale, style == CompactStyle.Line && Dock(style).OverTaskbar);
+        }
         var asks = ShapeAsks;
         double? wanted = Settings.CompactAutoWidth(style) && !double.IsNaN(asks.Wanted) ? asks.Wanted : null;
         if (style == CompactStyle.Capsule && CapsuleFromLine)
@@ -637,7 +642,7 @@ public partial class MainWindow : Window
     partial void ApplyCompactGeometry(CollapsedShape shape);
     private void ApplyCollapsedLayout()
     {
-        if (Collapsed.Style == CompactStyle.Line && Compact.Visibility == Visibility.Visible && Compact.Opacity > 0 && !_expanded && IsVisible) return;
+        if (!IsIconHidden && Collapsed.Style == CompactStyle.Line && Compact.Visibility == Visibility.Visible && Compact.Opacity > 0 && !_expanded && IsVisible) return;
         Compact.Width = Collapsed.ContentWidth;
         Compact.Height = Math.Max(0, 26 * Collapsed.Scale);
         ApplyCompactGeometry(Collapsed);
@@ -658,7 +663,7 @@ public partial class MainWindow : Window
         FitShadowCache(dpi);
         MusicIndicator.Background = UI.Brush(Look.Hex("indicatorProgress"));
         PaintLineDot();
-        SetImmediate(_surface, SolidColorBrush.ColorProperty, Look.ColorOf(!_expanded && Collapsed.Style == CompactStyle.Line ? "indicator" : "surface"));
+        SetImmediate(_surface, SolidColorBrush.ColorProperty, Look.ColorOf(!_expanded && Collapsed.Style == CompactStyle.Line && !IsIconHidden ? "indicator" : "surface"));
         _musicAccent = MusicVisuals.Accent(_mediaCover, out _coverAccent, out _coverGlow, Look);
         WarmMusicWash();
         _musicRenderKey = ""; _compactRendered = null;
@@ -806,7 +811,7 @@ public partial class MainWindow : Window
             foreach (var pair in _columnQuotaCarousels) { _columnQuotaElapsed[pair.Key] = pair.Value.Elapsed; pair.Value.SetRunning(false, false); }
             _compactEqualizer = null; _compactMarquee = null; _quotaCarousel = null; _stripCarousel = null; _compactClock = null; _compactStrip = null;
             _columnCarousel = null; _columnReadings.Clear(); _columnQuotaCarousels.Clear(); _columnStrips.Clear();
-            if (CompactColumnMode) RenderCompactColumn(); else RenderCompactMusic();
+            if (IsIconHidden) RenderCompactIcon(); else if (CompactColumnMode) RenderCompactColumn(); else RenderCompactMusic();
             ApplyCollapsedLayout();
             RowFadeRun(fade);
         }
@@ -991,7 +996,7 @@ public partial class MainWindow : Window
         Collapsed = CollapsedNow();
         var shape = Collapsed;
         var style = shape.Style;
-        bool line = style == CompactStyle.Line, indicator = !expanded && line;
+        bool line = style == CompactStyle.Line && !IsIconHidden, indicator = !expanded && line;
         bool fromIndicator = _laidOutIndicator && !expanded && !line;
         _laidOutIndicator = indicator;
         double wantedHeight = PanelPages.Size(Settings, CurrentPage).Height;
@@ -1134,7 +1139,7 @@ public partial class MainWindow : Window
         if (!resizing || line)
         {
             Animate(Compact, OpacityProperty, compactGone ? 0 : 1, duration, compact, easeOut,
-                compactGone && Compact.Visibility == Visibility.Visible ? () => { if (_expanded || ShapeFor(EffectiveStyle).Style == CompactStyle.Line) Compact.Visibility = Visibility.Hidden; } : null);
+                compactGone && Compact.Visibility == Visibility.Visible ? () => { if (_expanded || !IsIconHidden && ShapeFor(EffectiveStyle).Style == CompactStyle.Line) Compact.Visibility = Visibility.Hidden; } : null);
             Animate(CompactScale, ScaleTransform.ScaleXProperty, compactGone ? Soft.Shrunk : 1, duration, compact, easeOut);
             Animate(CompactScale, ScaleTransform.ScaleYProperty, compactGone ? Soft.Shrunk : 1, duration, compact, easeOut);
         }
@@ -1143,7 +1148,7 @@ public partial class MainWindow : Window
         Animate(ShadowHost, OpacityProperty, !expanded && !line ? 1 : 0, duration, shadow, easeOut);
         Animate(Island, IslandBorder.MaterialOpacityProperty, indicator ? 0 : 1, duration, rim, easeOut);
         AnimateSeeThrough(expanded, duration, surface, rim, content, easeInOut);
-        double topRim = expanded ? (panelTop > 0 ? 1 : 0) : (style == CompactStyle.Capsule ? 1 : 0);
+        double topRim = expanded ? (panelTop > 0 ? 1 : 0) : (style == CompactStyle.Capsule || IsIconHidden && style == CompactStyle.Line ? 1 : 0);
         if (duration == 0 || topRim > 0 && fromIndicator)
             SetImmediate(Island, IslandBorder.TopRimOpacityProperty, topRim);
         else
@@ -1206,23 +1211,8 @@ public partial class MainWindow : Window
         SetExpanded(true);
     }
     private bool _islandPressed;
-    private void Island_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => _islandPressed = !_expanded;
-    private void Island_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-    {
-        bool pressed = _islandPressed; _islandPressed = false;
-        if (pressed && !_expanded && !_preview && !_moveArmed && !IsSuppressed && PointerOnDock() && _compactDock is { IsVisible: true } dockAnchor)
-        {
-            e.Handled = true;
-            _hover.Stop(); _leave.Stop();
-            if (_dockFan is { IsVisible: true }) CloseDockMenu();
-            else OpenDockQuickMenu(dockAnchor, fromHotkey: false);
-            return;
-        }
-        if (!pressed || _expanded || _preview || _moveArmed || IsSuppressed || !Settings.ClickToExpand && !IslandFromLine) return;
-        e.Handled = true;
-        _hover.Stop(); _leave.Stop();
-        OpenAtPointer();
-    }
+    private void Island_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => HandleCompactLeftButtonDown(e);
+    private void Island_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => HandleCompactLeftButtonUp(e);
     private void Island_MouseEnter(object sender, MouseEventArgs e)
     { if (_expanded && !PressedByKeyboard) PointerChanged(true); }
     private static bool PressedByKeyboard => Mouse.Captured is ButtonBase && Mouse.LeftButton == MouseButtonState.Released
@@ -1258,8 +1248,17 @@ public partial class MainWindow : Window
             if (dx * dx + dy * dy <= reach * reach && !Covered()) QueueApproachPrebuild();
         }
         double wait = _expanded ? TrackNear : Math.Clamp(Math.Floor(Math.Sqrt(dx * dx + dy * dy) / ApproachSpeed / 20) * 20, TrackNear, TrackFar);
+        if (IsIconHidden && !_expanded)
+        {
+            HideHoverFrame();
+            _cursorInCompact = false;
+            _pointerInside = false;
+            _hover.Stop();
+            _pointerTrack.Interval = TimeSpan.FromMilliseconds(area.Contains(cursor) || near ? TrackNear : wait);
+            return;
+        }
         if (IslandFromLine) wait = TrackNear;
-        if (TrackHoverFrame(cursor, !_preview && !_expanded && Collapsed.Style != CompactStyle.Line && !IslandFromLine && grip == ResizeEdges.None && !_app.WindowDrags.Active && _dockFan is not { IsVisible: true }, Covered)) wait = HoverFrameTrack;
+        if (TrackHoverFrame(cursor, !_preview && !_expanded && !IsIconHidden && Collapsed.Style != CompactStyle.Line && !IslandFromLine && grip == ResizeEdges.None && !_app.WindowDrags.Active && _dockFan is not { IsVisible: true }, Covered)) wait = HoverFrameTrack;
         _pointerTrack.Interval = TimeSpan.FromMilliseconds(wait);
         if (_preview)
         {
@@ -1334,7 +1333,7 @@ public partial class MainWindow : Window
             _popupReturnArea = null;
             _leave.Stop();
             if (_expanded && !_preview) _app.Notices?.PanelLeaving(this, false);
-            if (_expanded || IsSuppressed) return;
+            if (_expanded || IsSuppressed || IsIconHidden) return;
             _hover.Stop(); if (IslandFromLine || Settings.ClickToExpand) return;
             _hover.Interval = TimeSpan.FromMilliseconds(Math.Max(1, Settings.OpenDelay)); _hover.Start();
         }

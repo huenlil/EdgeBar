@@ -39,7 +39,7 @@ public partial class MainWindow
     private bool _noticeResizeSaved;
 
     internal string NoticeLane => _lead is null ? "main" : "display:" + (Display?.Id ?? "");
-    internal bool CanShowNotices => IsVisible && !IsSuppressed && !_preview && !_poweringOff;
+    internal bool CanShowNotices => IsVisible && !IsSuppressed && !IsIconHidden && !_preview && !_poweringOff;
     internal bool ShowsNewNotices => Settings.NoticesOn;
     private bool NoticeCovering => _noticeWindow?.Covering == true;
 

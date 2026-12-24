@@ -41,7 +41,14 @@ public partial class MainWindow
         bool waits = RowWaitsFor(shape);
         if (waits) shape = _compactRendered!;
         double scale = CompactMusicLayout.SafeScale(shape.Scale), dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        if (ColumnFor(shape.Style))
+        if (IsIconHidden)
+        {
+            double inner = SnapDown(Math.Max(0, shape.ContentWidth), dpi);
+            double depth = SnapDown(Math.Max(0, shape.Surface.Height), dpi);
+            Compact.Width = _frame.Across ? depth : inner;
+            Compact.Height = _frame.Across ? inner : depth;
+        }
+        else if (ColumnFor(shape.Style))
         {
             Compact.Width = SnapDown(ColumnWidth(shape), dpi);
             Compact.Height = SnapDown(CompactContentWidth(shape), dpi);
@@ -51,7 +58,7 @@ public partial class MainWindow
             Compact.Width = SnapDown(CompactContentWidth(shape), dpi);
             Compact.Height = Math.Max(1, CompactMusicLayout.Whole(26 * scale));
         }
-        if (shape.Style == CompactStyle.Line)
+        if (shape.Style == CompactStyle.Line && !IsIconHidden)
         {
             double thickness = double.IsFinite(shape.Surface.Height) && shape.Surface.Height > 0 ? shape.Surface.Height : 4;
             thickness = Math.Max(1, Math.Round(thickness * dpi, MidpointRounding.AwayFromZero)) / dpi;

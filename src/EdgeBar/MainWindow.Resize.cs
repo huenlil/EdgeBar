@@ -58,7 +58,7 @@ public partial class MainWindow
 
     private bool PanelResizable => _expanded && !_preview && IsVisible && !IsSuppressed && !_poweringOff;
     private bool PanelGrips => PanelResizable && Settings.PanelHandles;
-    private bool CompactResizable => !_expanded && !_preview && IsVisible && !IsSuppressed && !_poweringOff && !IslandFromLine;
+    private bool CompactResizable => !_expanded && !_preview && !IsIconHidden && IsVisible && !IsSuppressed && !_poweringOff && !IslandFromLine;
 
     private DipRect IslandBox()
     {

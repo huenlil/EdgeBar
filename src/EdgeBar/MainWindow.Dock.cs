@@ -78,7 +78,7 @@ public partial class MainWindow
 
     private void DockDragEnter(object sender, DragEventArgs e)
     {
-        if (!CanAcceptExternalDockDrop(e)) return;
+        if (IsIconHidden || !CanAcceptExternalDockDrop(e)) return;
         _dockDropLeave?.Stop();
         e.Effects = DragDropEffects.Copy;
         e.Handled = true;
@@ -106,7 +106,7 @@ public partial class MainWindow
 
     private void DockDragOver(object sender, DragEventArgs e)
     {
-        if (!CanAcceptExternalDockDrop(e)) return;
+        if (IsIconHidden || !CanAcceptExternalDockDrop(e)) return;
         _dockDropLeave?.Stop();
         e.Effects = DragDropEffects.Copy;
         e.Handled = true;
@@ -122,7 +122,7 @@ public partial class MainWindow
     private void DockDrop(object sender, DragEventArgs e)
     {
         _dockDropLeave?.Stop();
-        if (!CanAcceptExternalDockDrop(e)) return;
+        if (IsIconHidden || !CanAcceptExternalDockDrop(e)) return;
         e.Handled = true;
 
         var paths = (e.Data.GetData(DataFormats.FileDrop) as string[]) ?? [];

@@ -41,6 +41,7 @@ public partial class MainWindow
         var cursor = WindowsHost.Cursor();
         if (Math.Abs(cursor.X - _movePress.X) < MoveThreshold && Math.Abs(cursor.Y - _movePress.Y) < MoveThreshold) return;
         _liftPress = false; _lifting = true; _liftSince = Environment.TickCount64;
+        ResetCompactDoubleClick();
         _hover.Stop(); _leave.Stop(); _pointerInside = false;
         SetExpanded(false, keyboard: true);
         WaitForLift();
@@ -118,6 +119,7 @@ public partial class MainWindow
     private void EnterMoveMode()
     {
         RestoreFullWindowSize();
+        ResetCompactDoubleClick();
         _moveArmed = true; RowLayer.Check(this); _movePressed = false; _moveAway = 0; _moveStyle = EffectiveStyle;
         if (_noticeWindow?.Item is { } shown) { _noticeWindow.HandOver(); ShowAfterBoot(shown); }
         else if (NoticeCovering) _noticeWindow?.Abort();
@@ -198,6 +200,15 @@ public partial class MainWindow
     {
         if (!_moveArmed || _movePressed || _moveOverlay is not null || NearMoveSurface(screen, 6)) return;
         EndMoveMode();
+    }
+
+    private void BeginDirectIconMove(Point origin, Point cursor)
+    {
+        EnterMoveMode();
+        _movePressed = true; _movePress = origin;
+        if (!_grips.IsMouseCaptured) _grips.CaptureMouse();
+        StartMoveOverlay();
+        _moveOverlay?.Pointer(OnMonitor(cursor));
     }
 
     private void BeginMovePress()

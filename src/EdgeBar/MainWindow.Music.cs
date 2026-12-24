@@ -1472,7 +1472,7 @@ public partial class MainWindow
         if (Animates && track.State == MediaState.Playing && targetMarquee is not null && words is not null && MusicPresentationVisible
             && (sweep.Rate > 0 || !targetMarquee.SweepSettled))
         { _karaokePage = page; RowFrames.Start(this, KaraokeFrame, page ? PageKaraokeRate : RowKaraokeRate); }
-        MusicIndicator.Visibility = !_expanded && EffectiveStyle == CompactStyle.Line && Settings.MusicIndicatorProgress && track.State != MediaState.Stopped && track.HasTimeline ? Visibility.Visible : Visibility.Collapsed;
+        MusicIndicator.Visibility = !_expanded && !IsIconHidden && EffectiveStyle == CompactStyle.Line && Settings.MusicIndicatorProgress && track.State != MediaState.Stopped && track.HasTimeline ? Visibility.Visible : Visibility.Collapsed;
         if (MusicIndicator.Visibility != Visibility.Visible) return;
         double length = double.IsFinite(Collapsed.Surface.Width) ? Math.Max(0, Collapsed.Surface.Width) : 0;
         double progress = track.HasTimeline && track.Duration > TimeSpan.Zero ? Math.Clamp(position.TotalSeconds / track.Duration.TotalSeconds, 0, 1) : 0;
@@ -1936,13 +1936,13 @@ public partial class MainWindow
         SyncAudioEventSubscription();
         bool musicVisible = MusicPresentationVisible, systemVisible = SystemLevelsVisible;
         _app.PresentMedia(this, PlayerLevelsVisible, systemVisible);
-        bool audioWatch = SurfaceOnScreen && (_expanded ? IsMusicPage : Settings.ShowsMusic(EffectiveStyle));
+        bool audioWatch = SurfaceOnScreen && (_expanded ? IsMusicPage : !IsIconHidden && Settings.ShowsMusic(EffectiveStyle));
         bool audioDetailed = SurfaceOnScreen && _expanded && IsMusicPage && (_mediaTrack is null || _musicMixerOpen);
         _app.PresentAudioApps(this, audioWatch, audioDetailed);
-        bool progressVisible = !_expanded && EffectiveStyle == CompactStyle.Line && Settings.MusicIndicatorProgress && _mediaTrack is { HasTimeline: true, State: not MediaState.Stopped };
+        bool progressVisible = !_expanded && !IsIconHidden && EffectiveStyle == CompactStyle.Line && Settings.MusicIndicatorProgress && _mediaTrack is { HasTimeline: true, State: not MediaState.Stopped };
         bool animations = Animates;
         bool soundingCompact = CompactSoundingApp is not null;
-        _compactMarquee?.SetScrolling(TextScrolls && (MusicAudioActive || soundingCompact) && SurfaceOnScreen && !_expanded && EffectiveStyle != CompactStyle.Line);
+        _compactMarquee?.SetScrolling(TextScrolls && (MusicAudioActive || soundingCompact) && SurfaceOnScreen && !_expanded && !IsIconHidden && EffectiveStyle != CompactStyle.Line);
         UpdateLyricScrolling();
         UpdateQuotaCarousel();
         bool systemActive = systemVisible && (_media?.AudioIdle != true || _compactEqualizer?.IsAtRest != true);
@@ -1961,7 +1961,7 @@ public partial class MainWindow
             if (!_musicTick.IsEnabled) { _lastMusicTick = DateTimeOffset.UtcNow; _musicTick.Start(); }
         }
         else StopMusicTicks();
-        if (_expanded || EffectiveStyle != CompactStyle.Line || !Settings.MusicIndicatorProgress || _mediaTrack is not { HasTimeline: true, State: not MediaState.Stopped }) MusicIndicator.Visibility = Visibility.Collapsed;
+        if (_expanded || IsIconHidden || EffectiveStyle != CompactStyle.Line || !Settings.MusicIndicatorProgress || _mediaTrack is not { HasTimeline: true, State: not MediaState.Stopped }) MusicIndicator.Visibility = Visibility.Collapsed;
     }
     private void UpdateLyricScrolling()
     {
@@ -1979,7 +1979,7 @@ public partial class MainWindow
         foreach (var carousel in _columnQuotaCarousels.Values) carousel.SetRunning(running, _pointerInside);
     }
     private bool MusicPresentationVisible => SurfaceOnScreen && _mediaTrack is { State: not MediaState.Stopped }
-        && (_expanded ? IsMusicPage : (Settings.ShowsMusic(EffectiveStyle) || _compactEqualizer is not null));
+        && (_expanded ? IsMusicPage : !IsIconHidden && (Settings.ShowsMusic(EffectiveStyle) || _compactEqualizer is not null));
     private bool PlayerLevelsVisible => MusicPresentationVisible && (_expanded || _compactEqualizer is not null);
     private bool SystemLevelsVisible => !_expanded && SurfaceOnScreen
         && Settings.EqualizerAlways && _compactEqualizer is not null && !MusicAudioActive;

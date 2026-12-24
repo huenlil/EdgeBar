@@ -16,6 +16,7 @@
     <EmbeddedResource Include="Assets\Mail\*.png" LogicalName="EdgeBar.Mail.%(Filename)%(Extension)" Condition="'$(EnableMail)' == 'true'" />
     <EmbeddedResource Include="Assets\Agents\*.png" LogicalName="EdgeBar.Agents.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\MusicPlayers\*.png" LogicalName="EdgeBar.MusicPlayers.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\EdgeBar.ico" LogicalName="EdgeBar.Assets.EdgeBar.ico" />
     <!-- Trial (#559): the picker's emoji as PNG, made by scripts/emoji-png/export.mjs. -->
     <EmbeddedResource Include="Assets\EmojiPng.bin" LogicalName="EdgeBar.EmojiPng.bin" Condition="'$(EnableClipboard)' == 'true'" />
     <Content Include="ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

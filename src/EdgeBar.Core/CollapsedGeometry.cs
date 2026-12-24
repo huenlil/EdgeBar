@@ -75,6 +75,44 @@ public static class CollapsedGeometry
         }
     }
 
+    public static CollapsedShape Icon(AppSettings settings, CompactStyle style, DipRect monitor, DipRect work, double panelScale = 1, bool lineOverTaskbar = false)
+    {
+        double s = ValidScale(panelScale);
+        var (screen, area) = Sanitize(monitor, work);
+        switch (style)
+        {
+            case CompactStyle.Capsule:
+            {
+                double height = Math.Min(Value(settings.CapsuleHeight, CollapsedLimits.CapsuleHeightMin, CollapsedLimits.CapsuleHeightMax, CollapsedLimits.CapsuleHeightDefault) * s, area.Height);
+                double width = Math.Min(height, area.Width);
+                var (topMin, topMax) = CapsuleTops(height, screen, area);
+                double top = Math.Clamp(Value(settings.CapsuleTop, CollapsedLimits.CapsuleTopMin, CollapsedLimits.CapsuleTopMax, CollapsedLimits.CapsuleTopDefault), topMin, topMax);
+                var (offsetMin, offsetMax) = CapsuleOffsets(width, screen, area);
+                double offset = double.IsFinite(settings.CapsuleOffsetX) ? Math.Clamp(settings.CapsuleOffsetX, offsetMin, offsetMax) : 0;
+                var surface = new DipRect(CapsuleCentredX(width, area) + offset, area.Y + top, width, height);
+                return new(CompactStyle.Capsule, surface, height / CollapsedLimits.BaseHeight, 0, width, height / 2, height / 2, 0);
+            }
+            case CompactStyle.Line:
+            {
+                if (lineOverTaskbar) area = screen;
+                double size = Math.Min(Math.Min(CollapsedLimits.BaseHeight * s, area.Height), area.Width);
+                var (topMin, topMax) = TopRange(size, area.Height, CollapsedLimits.LineTopMax);
+                double top = Math.Clamp(Value(settings.LineTop, CollapsedLimits.LineTopMin, CollapsedLimits.LineTopMax, CollapsedLimits.LineTopDefault), topMin, topMax);
+                var surface = new DipRect(area.X + Place(area.Width, size, settings.LineOffsetX), area.Y + top, size, size);
+                return new(CompactStyle.Line, surface, size / CollapsedLimits.BaseHeight, 0, size, size / 2, size / 2, 0);
+            }
+            default:
+            {
+                double height = Math.Min(Value(settings.NotchHeight, CollapsedLimits.NotchHeightMin, CollapsedLimits.NotchHeightMax, CollapsedLimits.NotchHeightDefault) * s, screen.Height);
+                double shoulder = Math.Min(CollapsedLimits.NotchShoulder * s, height / 2);
+                double width = Math.Min(height + 2 * shoulder, screen.Width);
+                double inner = Math.Max(0, width - 2 * shoulder);
+                var surface = new DipRect(Place(screen.Width, width, settings.NotchOffsetX), 0, width, height);
+                return new(CompactStyle.Notch, surface, height / CollapsedLimits.BaseHeight, shoulder, inner, CollapsedLimits.NotchCorner * s, 0, shoulder);
+            }
+        }
+    }
+
     public static double SurfaceHeight(CompactStyle style, double height, DipRect monitor, DipRect work, double scale = 1)
     {
         var (screen, area) = Sanitize(monitor, work);

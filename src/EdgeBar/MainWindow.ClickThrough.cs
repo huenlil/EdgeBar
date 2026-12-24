@@ -38,7 +38,7 @@ public partial class MainWindow
     internal void ClickThroughChanged()
     {
         ApplyClickThrough();
-        PlaceHoverStrip(_expanded, !_expanded && CollapsedNow().Style == CompactStyle.Line);
+        PlaceHoverStrip(_expanded, !_expanded && !IsIconHidden && CollapsedNow().Style == CompactStyle.Line);
     }
 
     private void PassAroundSurface(bool on)
