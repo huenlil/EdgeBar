@@ -114,6 +114,7 @@ public static class AgentHook
                 string? status = Text(input, "status"), last = Text(input, "last_assistant_message");
                 return status is "aborted" ? new() { Report = scope.State(AgentSessionStates.Idle) } : scope.Finished(status is "error", last);
             }
+            case "stopfailure" when Text(input, "agent_id") is { Length: > 0 }: return new();
             case "stopfailure": return scope.Finished(true, Text(input, "last_assistant_message") ?? Text(input, "error_details") ?? Text(input, "error"));
             case "notification":
                 return Text(input, "notification_type") switch

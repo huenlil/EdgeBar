@@ -12,41 +12,80 @@ namespace EdgeBar;
 
 internal static partial class BrowserRaster
 {
-    private static readonly Dictionary<(string, StyleSimulations), IDWriteFontFace> Faces = [];
+    private static readonly Dictionary<FaceId, IDWriteFontFace> Faces = [];
     private static IDWriteInMemoryFontFileLoader? _loader;
 
-    internal static unsafe IDWriteFontFace Face(GlyphTypeface type)
+    private sealed record FaceId(string File, StyleSimulations Simulations, int Weight, int Stretch, Vortice.DirectWrite.FontStyle Style, string Family)
     {
-        var key = (type.FontUri.AbsoluteUri, type.StyleSimulations);
-        if (Faces.TryGetValue(key, out var known)) return known;
+        private static readonly ConditionalWeakTable<GlyphTypeface, FaceId> Known = new();
+        private static readonly System.Globalization.CultureInfo English = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+
+        internal static FaceId Of(GlyphTypeface type) => Known.GetValue(type, static face =>
+        {
+            var names = face.Win32FamilyNames;
+            if (!names.TryGetValue(English, out var family)) family = names.Values.FirstOrDefault() ?? "";
+            return new(face.FontUri.AbsoluteUri, face.StyleSimulations, face.Weight.ToOpenTypeWeight(), face.Stretch.ToOpenTypeStretch(),
+                face.Style == FontStyles.Normal ? Vortice.DirectWrite.FontStyle.Normal : face.Style == FontStyles.Italic ? Vortice.DirectWrite.FontStyle.Italic
+                : Vortice.DirectWrite.FontStyle.Oblique, family);
+        });
+    }
+
+    internal static IDWriteFontFace Face(GlyphTypeface type)
+    {
+        var id = FaceId.Of(type);
+        if (Faces.TryGetValue(id, out var known)) return known;
         uint.TryParse(type.FontUri.Fragment.TrimStart('#'), out uint index);
         var simulations = (FontSimulations)(int)type.StyleSimulations;
+        using var file = FontFile(type);
         IDWriteFontFace face;
-        if (type.FontUri.IsFile)
+        using (var reference = Write.CreateFontFaceReference(file, index, simulations)) face = reference.CreateFontFace();
+        if (IsVariable(face) && Instance(file, index, id) is { } instance)
         {
-            using var reference = Write.CreateFontFaceReference(type.FontUri.LocalPath, null, index, simulations);
-            face = reference.CreateFontFace();
-        }
-        else
-        {
-            using var stream = type.GetFontStream();
-            using var copy = new MemoryStream();
-            stream.CopyTo(copy);
-            using var factory = Write.QueryInterface<IDWriteFactory5>();
-            if (_loader is null)
-            {
-                _loader = factory.CreateInMemoryFontFileLoader();
-                factory.RegisterFontFileLoader(_loader);
-            }
-            fixed (byte* bytes = copy.GetBuffer())
-            {
-                using var file = _loader.CreateInMemoryFontFileReference(factory, (nint)bytes, (uint)copy.Length, null);
-                using var reference = Write.CreateFontFaceReference(file, index, simulations);
-                face = reference.CreateFontFace();
-            }
+            face.Dispose();
+            face = instance;
         }
         if (Faces.Count >= 128) ClearFaces();
-        return Faces[key] = face;
+        return Faces[id] = face;
+    }
+
+    private static unsafe IDWriteFontFile FontFile(GlyphTypeface type)
+    {
+        if (type.FontUri.IsFile) return Write.CreateFontFileReference(type.FontUri.LocalPath, null);
+        using var stream = type.GetFontStream();
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        using var factory = Write.QueryInterface<IDWriteFactory5>();
+        if (_loader is null)
+        {
+            _loader = factory.CreateInMemoryFontFileLoader();
+            factory.RegisterFontFileLoader(_loader);
+        }
+        fixed (byte* bytes = copy.GetBuffer())
+            return _loader.CreateInMemoryFontFileReference(factory, (nint)bytes, (uint)copy.Length, null);
+    }
+
+    private static bool IsVariable(IDWriteFontFace face)
+    {
+        using var variable = face.QueryInterfaceOrNull<IDWriteFontFace5>();
+        return variable is not null && variable.HasVariations();
+    }
+
+    private static IDWriteFontFace? Instance(IDWriteFontFile file, uint index, FaceId id)
+    {
+        using var factory = Write.QueryInterface<IDWriteFactory5>();
+        using var builder = factory.CreateFontSetBuilder();
+        builder.AddFontFile(file);
+        using var instances = builder.CreateFontSet();
+        using var family = instances.GetMatchingFonts([new FontProperty { PropertyId = FontPropertyId.Win32FamilyName, PropertyValue = id.Family, LocaleName = "" }], 1);
+        for (uint i = 0; i < family.FontCount; i++)
+        {
+            using var reference = family.GetFontFaceReference(i);
+            if (reference.FontFaceIndex != index) continue;
+            var face = reference.CreateFontFaceWithSimulations((FontSimulations)(int)id.Simulations);
+            if ((int)face.Weight == id.Weight && (int)face.Stretch == id.Stretch && face.Style == id.Style) return face;
+            face.Dispose();
+        }
+        return null;
     }
 
     internal static void ClearFaces()
@@ -75,12 +114,13 @@ internal static partial class BrowserRaster
     private sealed class Shape(WpfRun run) : IEquatable<Shape>
     {
         private readonly WpfRun _run = run;
+        private readonly FaceId _face = FaceId.Of(run.GlyphTypeface);
         private readonly int _hash = Hash(run);
 
         private static int Hash(WpfRun value)
         {
             var hash = new HashCode();
-            hash.Add(value.GlyphTypeface.FontUri.AbsoluteUri);
+            hash.Add(FaceId.Of(value.GlyphTypeface));
             hash.Add(value.FontRenderingEmSize);
             foreach (var index in value.GlyphIndices) hash.Add(index);
             return hash.ToHashCode();
@@ -93,8 +133,7 @@ internal static partial class BrowserRaster
             if (ReferenceEquals(this, other)) return true;
             if (other == null || other._hash != _hash) return false;
             var b = other._run;
-            return _run.GlyphTypeface.FontUri.AbsoluteUri == b.GlyphTypeface.FontUri.AbsoluteUri &&
-                _run.GlyphTypeface.StyleSimulations == b.GlyphTypeface.StyleSimulations &&
+            return _face == other._face &&
                 _run.FontRenderingEmSize == b.FontRenderingEmSize && _run.BidiLevel == b.BidiLevel &&
                 _run.IsSideways == b.IsSideways && _run.GlyphIndices.SequenceEqual(b.GlyphIndices) &&
                 _run.AdvanceWidths.SequenceEqual(b.AdvanceWidths) &&
