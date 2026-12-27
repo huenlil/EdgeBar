@@ -82,11 +82,11 @@ public static partial class PanelThemes
         new("bubble", "进度时间气泡", "Seek time bubble"),
         new("bubbleBorder", "进度时间气泡描边", "Seek time bubble border"),
     ];
-    public static readonly IReadOnlyList<string> AppKeys = ["claude", "codex", "antigravity", "cursor", "grokBot", "opencode", "commandcode", "manual", "other", "warning", "critical"];
+    public static readonly IReadOnlyList<string> AppKeys = ["claude", "codex", "antigravity", "cursor", "grokBot", "opencode", "commandcode", "muse", "manual", "other", "warning", "critical"];
     public static string AppKey(ProviderId id) => id switch
     {
         ProviderId.Claude => "claude", ProviderId.Codex => "codex", ProviderId.Antigravity => "antigravity", ProviderId.Cursor => "cursor",
-        ProviderId.GrokBot => "grokBot", ProviderId.OpenCode => "opencode", ProviderId.CommandCode => "commandcode",
+        ProviderId.GrokBot => "grokBot", ProviderId.OpenCode => "opencode", ProviderId.CommandCode => "commandcode", ProviderId.Muse => "muse",
         ProviderId.OpenCodeGo or ProviderId.CommandCodeApi or ProviderId.OpenRouter or ProviderId.Custom => "manual",
         _ => "other"
     };

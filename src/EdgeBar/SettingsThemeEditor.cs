@@ -29,7 +29,7 @@ public sealed partial class SettingsWindow
     private static string AppColorName(string key) => key switch
     {
         "claude" => "Claude", "codex" => "Codex", "antigravity" => "Antigravity", "cursor" => "Cursor",
-        "grokBot" => "Grok Bot", "opencode" => "OpenCode", "commandcode" => "Command Code",
+        "grokBot" => "Grok Bot", "opencode" => "OpenCode", "commandcode" => "Command Code", "muse" => "Muse",
         "manual" => Loc.S("settingsthemeeditor.sources_entered_by_hand"), "other" => Loc.S("settingsthemeeditor.other_apps"),
         "warning" => Loc.S("common.warning_2"), "critical" => Loc.S("common.critical"), _ => key
     };

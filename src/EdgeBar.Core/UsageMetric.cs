@@ -19,6 +19,7 @@ public sealed record UsageMetric(MetricKind Kind, string Label)
     public DateTimeOffset? ExpiresAt { get; init; }
     public bool AtLeast { get; init; }
     public bool TotalIsTarget { get; init; }
+    public string LeftText { get; init; } = "";
     public string Value { get; init; } = "";
     public string Suffix { get; init; } = "";
     public string Note { get; init; } = "";

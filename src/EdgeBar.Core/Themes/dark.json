@@ -56,7 +56,7 @@
   // The original preset colors of the application columns. ZCode's navy is lightened just enough to read on black.
   "apps": {
     "claude": "#E5A385", "codex": "#98DBB0", "antigravity": "#9CB9FF", "cursor": "#D4D5DF",
-    "grokBot": "#D4D5DF", "opencode": "#8E8E93", "commandcode": "#7A60E3", "manual": "#CC9EED", "other": "#D4D5DF", "warning": "#E5C890", "critical": "#E78284"
+    "grokBot": "#D4D5DF", "opencode": "#8E8E93", "commandcode": "#7A60E3", "muse": "#3D8BFF", "manual": "#CC9EED", "other": "#D4D5DF", "warning": "#E5C890", "critical": "#E78284"
   },
   "clock": {
     "style": "minimal", "color": "default",

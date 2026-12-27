@@ -25,7 +25,7 @@ public sealed record FullscreenRule(string Name = "", string Path = "")
     public WindowBehavior? Exclusive { get; init; }
 }
 public sealed record IgnoredMediaApp(string AppId = "", string Name = "", string Path = "");
-public enum ProviderId { Claude, Codex, Antigravity, Cursor, Custom = 7, GrokBot = 14, OpenCode = 17, OpenCodeGo = 18, OpenRouter = 19, Pi = 20, CommandCode = 22, CommandCodeApi = 23, Hermes = 43 }
+public enum ProviderId { Claude, Codex, Antigravity, Cursor, Custom = 7, GrokBot = 14, OpenCode = 17, OpenCodeGo = 18, OpenRouter = 19, Pi = 20, CommandCode = 22, CommandCodeApi = 23, Hermes = 43, Muse = 47 }
 public enum SettingsTheme { System, Light, Dark }
 public enum PanelPage { Usage, Music, Monitor, Clipboard, Devices, Notices, Agenda, Weather, Dock }
 public enum DefaultPanelPage { Last, Usage, Music, Monitor, Clipboard, Devices, Hover, Notices, Agenda, Weather, Dock }
@@ -310,7 +310,7 @@ public static class AppPresets
     ];
     public static string Name(ProviderId id) => ProviderCatalog.Name(id);
     public static string ThemeColor(ProviderId id) => id switch
-    { ProviderId.Claude => "#E5A385", ProviderId.Codex => "#98DBB0", ProviderId.Antigravity => "#9CB9FF", ProviderId.OpenCode => "#8E8E93", ProviderId.CommandCode => "#7A60E3",
+    { ProviderId.Claude => "#E5A385", ProviderId.Codex => "#98DBB0", ProviderId.Antigravity => "#9CB9FF", ProviderId.OpenCode => "#8E8E93", ProviderId.CommandCode => "#7A60E3", ProviderId.Muse => "#3D8BFF",
       ProviderId.OpenCodeGo or ProviderId.CommandCodeApi or ProviderId.OpenRouter or ProviderId.Custom => ManualColor, _ => "#D4D5DF" };
     public const string ManualColor = "#CC9EED";
     public static int Level(double usedPercent) => usedPercent >= CriticalPercent ? 2 : usedPercent >= WarningPercent ? 1 : 0;

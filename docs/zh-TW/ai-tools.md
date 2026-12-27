@@ -12,6 +12,7 @@ EdgeBar 支援集中顯示多種 AI 程式設計工具的方案配額、重設�
 | Cursor | 本機 `state.vscdb`（唯讀） | Cursor 官方帳戶用量介面 |
 | ZCode / DeepSeek Harness / Kimi Code / OpenCode / Hermes / Command Code | 各自本機設定或 API 金鑰 | 各自本機資料庫或工作階段紀錄 |
 | WorkBuddy / Qoder / QwenWork / TRAE / Doubao / Volcengine Ark / BytePlus ModelArk | 桌面登入或設定內授權登入 | 依工具支援情況讀取 |
+| Muse | 於設定中透過瀏覽器登入 Muse 帳號 | — |
 | API / 聚合站（Zhipu GLM、OpenRouter、New API、Sub2API 等） | 設定內填入站點網址與金鑰 | — |
 
 ## 自訂來源腳本

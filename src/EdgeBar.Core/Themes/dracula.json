@@ -55,7 +55,7 @@
   },
   "apps": {
     "claude": "#FFB86C", "codex": "#50FA7B", "antigravity": "#8BE9FD", "cursor": "#BDBFD0",
-    "grokBot": "#BDBFD0", "opencode": "#8B8D98", "commandcode": "#7A60E3", "manual": "#FF79C6", "other": "#BDBFD0", "warning": "#F1FA8C", "critical": "#FF5555"
+    "grokBot": "#BDBFD0", "opencode": "#8B8D98", "commandcode": "#7A60E3", "muse": "#3D8BFF", "manual": "#FF79C6", "other": "#BDBFD0", "warning": "#F1FA8C", "critical": "#FF5555"
   },
   "clock": {
     "style": "minimal", "color": "default",

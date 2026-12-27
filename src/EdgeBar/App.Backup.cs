@@ -146,6 +146,8 @@ public partial class App
             absent = prepared.DeviceChoices.Where(c => !connected.Contains(c.Key)).Select(c => string.IsNullOrWhiteSpace(c.Label) ? c.Name : c.Label!).Where(n => n.Length > 0).Distinct().ToList();
         }
         var signIns = new List<string>();
+        if (prepared.Apps.Any(a => a.Enabled && a.QuotaSource == ProviderId.Muse && !Muse.SignedIn(Guid.Empty)))
+            signIns.Add(AppPresets.Name(ProviderId.Muse));
         var keys = ConfigBackup.KeysToEnter(package, prepared).Select(a => prepared.Entry(a.InstanceId)?.Name ?? a.Name).Distinct().ToList();
         var sync = new List<string>();
         var mailboxes = Settings.MailAccounts.Where(account => account.Enabled && ReadKey(account.Id) is not { Length: > 0 }).Select(account => account.Address).Distinct().ToList();

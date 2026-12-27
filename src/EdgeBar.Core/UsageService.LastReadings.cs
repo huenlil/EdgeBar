@@ -4,7 +4,15 @@ namespace EdgeBar.Core;
 
 public sealed partial class UsageService
 {
-    private static bool KeepsLastReading(ProviderId id) => false;
+    private static bool KeepsLastReading(ProviderId id) => id == ProviderId.Muse;
+
+    private void KeepReading(ProviderSnapshot snapshot, string? account, DateTimeOffset now)
+    {
+        if (snapshot.Metrics.Count == 0) return;
+        _lastReadings[snapshot.Id] = new(now, account, snapshot.Metrics.ToList(), snapshot.Plan, snapshot.PlanSource, snapshot.Source, snapshot.Scope);
+    }
+
+    private void ForgetReading(ProviderId id) => _lastReadings.TryRemove(id, out _);
 
     private sealed record LastReading(DateTimeOffset Time, string? Account, List<UsageMetric> Metrics, string Plan, string PlanSource, string Source, string Scope);
     private readonly ConcurrentDictionary<ProviderId, LastReading> _lastReadings = new();

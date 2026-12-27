@@ -596,7 +596,7 @@ public partial class MainWindow
         var expiryText = quota.ExpiresAt is { } expiry ? (expiry <= DateTimeOffset.Now ? Loc.S("usagepanel.expired") : Loc.S("usagepanel.expires", UI.ShortReset(expiry))) : "";
         var countText = CountLabel(quota, left);
         var sideText = countText.Length > 0 ? countText : quota.Kind is MetricKind.Balance or MetricKind.Spend && quota.UsedPercent is { } percent
-            ? left ? Loc.S("usagepanel.left_2", 100 - used) : Loc.S("usagepanel.used", Math.Max(0, percent)) : quota.Unlimited ? Loc.S("usagemetric.no_limit") : "";
+            ? left ? Loc.S("usagepanel.left_2", 100 - used) : Loc.S("usagepanel.used", Math.Max(0, percent)) : quota.Unlimited ? Loc.S("usagemetric.no_limit") : quota.LeftText;
         bool expiryAbove = resetText.Length > 0 && expiryText.Length > 0;
         bool text = quota.Kind == MetricKind.Text;
         var clock = DateTime.Now;

@@ -114,7 +114,7 @@ public static class SettingsFilter
         new(16, "基础设置", "Basics", "显示器与配置", "Displays and profiles", "自动切换", "Switch automatically", "分辨率 屏幕布局 auto switch"),
 
         new(3, "AI 用量", "AI usage", "配额与统计", "Quotas and usage", "提示", "Notifications", "额度 提醒 quota alert warning"),
-        new(3, "AI 用量", "AI usage", "配额与统计", "Quotas and usage", "数据来源", "Data sources", "claude codex cursor antigravity grok opencode 同步 sync api"),
+        new(3, "AI 用量", "AI usage", "配额与统计", "Quotas and usage", "数据来源", "Data sources", "claude codex cursor antigravity grok opencode muse 同步 sync api"),
         new(3, "AI 用量", "AI usage", "配额与统计", "Quotas and usage", "应用", "Apps", "AI 用量 应用颜色 app row token cost"),
 
         new(4, "AI 用量", "AI usage", "模型价格", "Model prices", "模型价格表", "Model pricing table", "price cost token 缓存 cache 手动价格 manual 刷新目录 refresh"),

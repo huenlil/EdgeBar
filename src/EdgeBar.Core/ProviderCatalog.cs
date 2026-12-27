@@ -8,7 +8,7 @@ namespace EdgeBar.Core;
 public static class ProviderCatalog
 {
     public static readonly ProviderId[] BuiltIns = [ProviderId.Claude, ProviderId.Codex, ProviderId.Antigravity, ProviderId.Cursor];
-    public static readonly ProviderId[] AutomaticSources = [.. BuiltIns, ProviderId.GrokBot, ProviderId.OpenCode, ProviderId.CommandCode];
+    public static readonly ProviderId[] AutomaticSources = [.. BuiltIns, ProviderId.GrokBot, ProviderId.OpenCode, ProviderId.CommandCode, ProviderId.Muse];
     public static readonly ProviderId[] Sources = [.. AutomaticSources, ProviderId.OpenCodeGo, ProviderId.CommandCodeApi, ProviderId.OpenRouter, ProviderId.Custom];
     public static readonly ProviderId[] UsageSources = [.. BuiltIns, ProviderId.OpenCode, ProviderId.Pi, ProviderId.Hermes, ProviderId.CommandCode];
     public static bool IsBuiltIn(ProviderId id) => AutomaticSources.Contains(id);
@@ -34,6 +34,7 @@ public static class ProviderCatalog
         ProviderId.CommandCodeApi => Loc.S("providercatalog.the_command_code_plan_quota_of"),
         ProviderId.OpenCodeGo => Loc.S("providercatalog.the_opencode_go_allowance_of_the_2"),
         ProviderId.OpenRouter => Loc.S("providercatalog.the_balance_of_the_account_the"),
+        ProviderId.Muse => Loc.S("providercatalog.muse_description"),
         _ => ""
     };
     public static string UsageName(ProviderId id) => Name(id);
@@ -55,6 +56,7 @@ public static class ProviderCatalog
     public const string LocalQuota = "local";
     public static bool ReadsLocalQuota(AppEntry entry) => HasOnlineSwitch(entry.QuotaSource) && !entry.QuotaOnline;
     public static bool HasAccountBalance(ProviderId id) => id is ProviderId.OpenRouter;
+    public static bool HasLogin(ProviderId id) => id is ProviderId.Muse;
     public static bool NeedsAkSk(ProviderId id) => false;
     public static bool IsAccountBalance(UsageMetric metric) => metric is { Kind: MetricKind.Balance, Label: "账户余额", Total: null };
     public static string ConfigurationKey(AppEntry entry) => Hash(JsonSerializer.Serialize(new { entry.QuotaSource, entry.Site, entry.Script, entry.SecretRevision }))

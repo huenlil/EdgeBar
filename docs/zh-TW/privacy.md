@@ -19,6 +19,7 @@ EdgeBar 僅於本機讀取各應用程式既有的登入狀態與用量紀錄，
 | --- | --- |
 | `settings.json` | 偏好設定、版面配置、Dock 項目與自訂樣式（不含登入權杖與金鑰） |
 | `secrets.dat` | 手動填入的 API 金鑰（如 CWA、和風天氣、供應商金鑰），以 Windows DPAPI 加密 |
+| `muse-session.dat` | Muse 瀏覽器登入狀態（以 Windows DPAPI 加密） |
 | `notices\notices.dat` | 通知歷史紀錄（Windows DPAPI 加密，僅目前使用者可存取） |
 | `agenda\` | 行程、待辦與便利貼（`.ics`） |
 | `themes\` | 自訂面板主題 JSON 檔 |

@@ -10,10 +10,12 @@ using EdgeBar.Core;
 
 namespace EdgeBar.Native;
 
-public sealed class DesktopSources : IDesktopSources
+public sealed class DesktopSources(MuseAccount? muse = null) : IDesktopSources
 {
     private readonly DesktopDataDirectories _directories = new();
     public string? UserDataDirectory(string application) => _directories.Find(application);
+    public string? ReadMuseSession(Guid login) => muse?.Read(login);
+    public void SaveMuseSession(Guid login, string session) => muse?.Renew(login, session);
     public ClaudeDesktopState ReadClaudeDesktop(DataLocations locations) => ClaudeDesktopReader.Read(locations);
     public GrokBotSignIn ReadGrokBotDesktop(DataLocations locations) => GrokBotDesktopReader.Read(locations);
 

@@ -31,4 +31,4 @@ One Dark Pro、GitHub Dark／Light、Dracula Official 與 Night Owl 移植自開
 }
 ```
 
-完整範本可參考 [`theme-template.json`](../../src/EdgeBar.Core/Templates/theme-template.json)，包含所有支援的色彩鍵、應用程式欄位預設色、時鐘樣式、效果（`surfaceGradient`、`rimGradient`、`rimWidth`、`shadow*`、`scanlines`、`pixel`、`texture`、`decor`）與日夜切換欄位（`night`、`dusk`、`daylight`）。
+完整範本可參考 [`theme-template.json`](../../src/EdgeBar.Core/Templates/theme-template.json)，包含所有支援的色彩鍵、應用程式欄位預設色（含 `muse`）、時鐘樣式、效果（`surfaceGradient`、`rimGradient`、`rimWidth`、`shadow*`、`scanlines`、`pixel`、`texture`、`decor`）與日夜切換欄位（`night`、`dusk`、`daylight`）。

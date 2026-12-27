@@ -58,7 +58,7 @@
   },
   "apps": {
     "claude": "#B24F2A", "codex": "#127545", "antigravity": "#245BC4", "cursor": "#4A5A6C",
-    "grokBot": "#4A5A6C", "opencode": "#223040", "commandcode": "#3B1FB8", "manual": "#803AB8", "other": "#4A5A6C", "warning": "#7C5200", "critical": "#B82535"
+    "grokBot": "#4A5A6C", "opencode": "#223040", "commandcode": "#3B1FB8", "muse": "#0A5FE0", "manual": "#803AB8", "other": "#4A5A6C", "warning": "#7C5200", "critical": "#B82535"
   },
   "clock": {
     "style": "minimal", "color": "default",
@@ -127,7 +127,7 @@
     },
     "apps": {
       "claude": "#F2B091", "codex": "#7CE2AD", "antigravity": "#93C2FF", "cursor": "#C8D8E8",
-      "grokBot": "#C8D8E8", "opencode": "#9CB0C4", "commandcode": "#A794FF", "manual": "#D4A8F8", "other": "#C8D8E8", "warning": "#FFD479", "critical": "#FF9BA3"
+      "grokBot": "#C8D8E8", "opencode": "#9CB0C4", "commandcode": "#A794FF", "muse": "#5C9DFF", "manual": "#D4A8F8", "other": "#C8D8E8", "warning": "#FFD479", "critical": "#FF9BA3"
     },
     "clock": {
       "palette": { "amber": "#FFCB70", "cyan": "#6CE6FF", "pink": "#FF99C8", "lime": "#C8FF7D" },

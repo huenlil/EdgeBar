@@ -22,12 +22,15 @@ public interface IDesktopSources
     bool AntigravityUnreadable => false;
     IReadOnlyList<string?[]>? QueryDatabase(string database, string sql) => null;
     bool ReadBlobs(string database, string sql, Action<ReadOnlySpan<byte>> visit) => false;
+    string? ReadMuseSession(Guid login) => null;
+    void SaveMuseSession(Guid login, string session) { }
 }
 
 public sealed partial class UsageService(IDesktopSources desktop, DataLocations? locations = null, HttpClient? http = null, Func<DateTimeOffset>? clock = null, IProviderSecrets? secrets = null, Func<IReadOnlyList<WslHome>>? wsl = null, TimeSpan? wslTimeout = null, string? quotaCache = null, Func<double>? jitter = null, string? cursorPriceCache = null) : IDisposable
 {
     private static string ClaudeUsageNote => Loc.S("usageservice.token_statistics_come_from_local_claude");
     private readonly HttpClient _http = http ?? new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(12) };
+    private readonly HttpClient _museHttp = http ?? MuseUsage.CreateClient();
     private readonly DataLocations _locations = locations ?? DataLocations.Detect();
     private readonly Func<DateTimeOffset> _clock = clock ?? (() => DateTimeOffset.Now);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ProviderId, LogReader> _logs = new();
@@ -170,6 +173,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             deadline.CancelAfter(Deadline);
             var sources = ProviderCatalog.UsageSources.Where(required.Contains);
             if (grokBotOnline) sources = sources.Append(ProviderId.GrokBot);
+            if (required.Contains(ProviderId.Muse)) sources = sources.Append(ProviderId.Muse);
             using var publisher = progress is not null && !_published ? new SnapshotPublisher(progress, ProgressInterval) : null;
             var finished = new Dictionary<string, ProviderSnapshot>();
             void Finished(string key, ProviderSnapshot snapshot)
@@ -349,6 +353,9 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     break;
                 case ProviderId.OpenCode:
                     await ReadOpenCodeAsync(snapshot, now, ct);
+                    break;
+                case ProviderId.Muse:
+                    await ReadMuseAsync(snapshot, now, ct);
                     break;
             }
         }
@@ -1447,6 +1454,71 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         return await JsonDocument.ParseAsync(stream, cancellationToken: ct);
     }
     private static JsonDocument? ReadJson(string path) => SharedFile.ReadJson(path);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (Task<MuseUsage.Session> Task, DateTimeOffset Start, string Cookie)> _museLookups = new();
+    private async Task<MuseUsage.Session> FindMuseActionAsync(MuseUsage.Session session, Guid login, DateTimeOffset now, CancellationToken ct)
+    {
+        async Task<MuseUsage.Session> Find()
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+            try { return await MuseUsage.FindActionAsync(_museHttp, session, limit.Token); }
+            catch (OperationCanceledException) { throw new InvalidDataException(); }
+        }
+        if (!_museLookups.TryGetValue(login, out var lookup) || lookup.Task.IsFaulted && (now < lookup.Start || now - lookup.Start >= TimeSpan.FromHours(1)))
+            _museLookups[login] = lookup = (Find(), now, session.Cookie);
+        var found = await lookup.Task.WaitAsync(ct);
+        _museLookups.TryRemove(login, out _);
+        return lookup.Cookie == session.Cookie ? found : session with { Action = found.Action };
+    }
+
+    private async Task ReadMuseAsync(ProviderSnapshot snapshot, DateTimeOffset now, CancellationToken ct)
+    {
+        var login = Guid.Empty;
+        if (MuseUsage.Session.Parse(desktop.ReadMuseSession(login)) is not { } session)
+        {
+            ForgetReading(snapshot.Id);
+            snapshot.StatusLabel = Loc.S("common.not_connected");
+            snapshot.Status = Loc.S("museusage.sign_in_prompt");
+            return;
+        }
+        var kept = session;
+        MuseUsage.Reading reading;
+        try
+        {
+            try { (reading, session) = await MuseUsage.ReadAsync(_museHttp, session, ct); }
+            catch (MuseUsage.StaleActionException)
+            {
+                session = await FindMuseActionAsync(session, login, now, ct);
+                desktop.SaveMuseSession(login, session.Serialize());
+                kept = session;
+                (reading, session) = await MuseUsage.ReadAsync(_museHttp, session, ct);
+            }
+        }
+        catch (MuseUsage.RejectedException)
+        {
+            _museLookups.TryRemove(login, out _);
+            snapshot.StatusLabel = Loc.S("usageservice.sign_in_expired");
+            snapshot.Status = Loc.S("museusage.sign_in_expired");
+            ShowLastReading(snapshot, now, retrying: false);
+            return;
+        }
+        catch (MuseUsage.StaleActionException) { throw new InvalidDataException(); }
+        if (session != kept) desktop.SaveMuseSession(login, session.Serialize());
+        snapshot.Scope = "account";
+        snapshot.Plan = reading.Plan;
+        snapshot.PlanSource = Loc.S("museusage.account");
+        if (reading.Metrics.Count == 0)
+        {
+            ForgetReading(snapshot.Id);
+            snapshot.StatusLabel = Loc.S("museusage.no_quota");
+            snapshot.Status = Loc.S("museusage.no_quota_detail");
+            return;
+        }
+        snapshot.Metrics = reading.Metrics;
+        Connected(snapshot, snapshot.PlanSource, now);
+        KeepReading(snapshot, null, now);
+        if (reading.UsedUp) snapshot.Status = Loc.S("museusage.used_up");
+    }
+
     private static void Connected(ProviderSnapshot snapshot, string source, DateTimeOffset now)
     { snapshot.LiveQuota = true; snapshot.QuotaTime = now; snapshot.Source = source; snapshot.Status = Loc.S("common.connected"); snapshot.StatusLabel = Loc.S("common.connected"); }
     public void PruneDisabled(AppSettings settings)
@@ -1504,7 +1576,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         _disposed.Dispose();
         _configured.Dispose();
         _antigravityHttp?.Dispose();
-        if (http is null) _http.Dispose();
+        if (http is null) { _http.Dispose(); _museHttp.Dispose(); }
         _gate.Dispose();
     }
 }

@@ -171,10 +171,93 @@ public sealed partial class SettingsWindow
         return grid;
     }
 
+    private static readonly Dictionary<Guid, CancellationTokenSource> _browserLogins = [];
+    private static readonly HashSet<Guid> _readingLogins = [];
+    private static event Action<Guid>? LoginChanged;
+
+    private static void WatchLogin(FrameworkElement panel, Guid row, Action show)
+    {
+        void Changed(Guid id) { if (id == row) show(); }
+        panel.Loaded += (_, _) => { LoginChanged -= Changed; LoginChanged += Changed; show(); };
+        panel.Unloaded += (_, _) => LoginChanged -= Changed;
+    }
+
+    private FrameworkElement MuseAccountDetails(AppEntry entry)
+    {
+        string name = ProviderCatalog.Name(entry.QuotaSource);
+        string title = Loc.S("settingsproviders.account_title", name);
+        var grid = AppColumns(); grid.Margin = new Thickness(0, 0, 0, 12);
+        var line = new Grid();
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SourceLabel" });
+        line.ColumnDefinitions.Add(new ColumnDefinition());
+        var caption = TextLine(title, 12, TextSecondary);
+        caption.Margin = new Thickness(16, 0, 16, 0); caption.VerticalAlignment = VerticalAlignment.Center; caption.MinWidth = 52;
+        line.Children.Add(caption);
+        var controls = new StackPanel();
+        var actions = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        var state = TextLine("", 12, TextSecondary); state.VerticalAlignment = VerticalAlignment.Center; state.Margin = new Thickness(0, 0, 12, 0);
+        Button Outline(string aid)
+        {
+            var button = new Button { Style = (Style)FindResource("SettingsOutlineButton"), Height = 28, MinWidth = 0, Padding = new Thickness(10, 0, 10, 0), FontSize = 12 };
+            AutomationProperties.SetAutomationId(button, aid);
+            return button;
+        }
+        var signIn = Outline("muse-sign-in-" + entry.InstanceId.ToString("N"));
+        var signOut = Outline("muse-sign-out-" + entry.InstanceId.ToString("N"));
+        signOut.Content = Loc.S("settingsproviders.sign_out");
+        signOut.Margin = new Thickness(8, 0, 0, 0);
+        var failure = TextLine("", 12, _palette.Negative); failure.TextWrapping = TextWrapping.Wrap; failure.Margin = new Thickness(0, 4, 0, 0); failure.Visibility = Visibility.Collapsed;
+        void Failed(string message) { failure.Text = message; failure.Visibility = message.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
+        void Show()
+        {
+            bool waiting = _browserLogins.ContainsKey(entry.InstanceId), signedIn = _app.Muse.SignedIn(Guid.Empty);
+            string waitingText = _readingLogins.Contains(entry.InstanceId) ? Loc.S("settingsproviders.reading_quota")
+                : Loc.S("settingsproviders.muse_sign_in_waiting");
+            state.Text = waiting ? waitingText : signedIn ? Loc.S("settingsproviders.signed_in") : Loc.S("settingsproviders.not_signed_in");
+            signIn.Content = waiting ? Loc.S("common.cancel") : signedIn ? Loc.S("settingsproviders.sign_in_again") : Loc.S("settingsproviders.sign_in_in_browser");
+            signOut.Visibility = signedIn && !waiting ? Visibility.Visible : Visibility.Collapsed;
+        }
+        void Reading(CancellationTokenSource login)
+        {
+            if (_browserLogins.GetValueOrDefault(entry.InstanceId) != login) return;
+            _readingLogins.Add(entry.InstanceId);
+            LoginChanged?.Invoke(entry.InstanceId);
+        }
+        signIn.Click += async (_, _) =>
+        {
+            if (_browserLogins.TryGetValue(entry.InstanceId, out var running)) { running.Cancel(); return; }
+            Failed("");
+            var cancellation = new CancellationTokenSource();
+            _browserLogins[entry.InstanceId] = cancellation;
+            Show(); LoginChanged?.Invoke(entry.InstanceId);
+            try
+            {
+                await Task.Run(() => _app.Muse.SignInAsync(Guid.Empty, () => Dispatcher.BeginInvoke(() => Reading(cancellation)), cancellation.Token));
+                SaveStatus(Loc.S("settingsproviders.signed_in_to", name));
+                _ = _app.MainPanel.RefreshAsync();
+            }
+            catch (OperationCanceledException) { }
+            catch (Native.MuseAccount.SignInException ex) { Failed(ex.Message); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Net.WebSockets.WebSocketException or System.Net.Http.HttpRequestException or System.Text.Json.JsonException)
+            { Failed(Loc.S("settingsproviders.sign_in_failed")); }
+            finally { _browserLogins.Remove(entry.InstanceId); _readingLogins.Remove(entry.InstanceId); cancellation.Dispose(); Show(); LoginChanged?.Invoke(entry.InstanceId); }
+        };
+        signOut.Click += (_, _) => { _app.Muse.SignOut(Guid.Empty); Failed(""); Show(); LoginChanged?.Invoke(entry.InstanceId); _ = _app.MainPanel.RefreshAsync(); };
+        WatchLogin(controls, entry.InstanceId, Show);
+        actions.Children.Add(state); actions.Children.Add(signIn); actions.Children.Add(signOut);
+        controls.Children.Add(actions); controls.Children.Add(failure);
+        controls.Margin = new Thickness(0, 5, 0, 5);
+        Grid.SetColumn(controls, 1); line.Children.Add(controls);
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetColumn(line, 1); Grid.SetColumnSpan(line, 6); grid.Children.Add(line);
+        return grid;
+    }
+
     private FrameworkElement? SourceDetails(AppEntry entry)
     {
         if (ProviderCatalog.HasOnlineSwitch(entry.QuotaSource)) return OnlineQuotaDetails(entry);
         if (entry.QuotaSource == ProviderId.Antigravity) return AntigravityCliDetails(entry);
+        if (entry.QuotaSource == ProviderId.Muse) return MuseAccountDetails(entry);
         if (ProviderCatalog.IsBuiltIn(entry.QuotaSource)) return null;
         var grid = AppColumns();
         var result = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(6, 4, 6, 4) };

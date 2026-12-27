@@ -28,6 +28,7 @@ public partial class App : Application
     internal UsageLastSeen LastSeen { get; private set; } = null!;
     internal IReadOnlyList<ProviderSnapshot> RestoredUsage { get; set; } = [];
     public ProviderSecrets Secrets { get; private set; } = null!;
+    public MuseAccount Muse { get; private set; } = null!;
     public Pricing Prices { get; private set; } = null!;
     public AppUpdates Updates { get; internal set; } = null!;
     internal NoticeCenter Notices { get; private set; } = null!;
@@ -143,9 +144,10 @@ public partial class App : Application
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
         Prices = new Pricing(folder);
+        Muse = new MuseAccount(folder);
         Updates = new AppUpdates(EdgeBar.Updates.GitHubUpdates.Create(DataHome.Folder(DataPart.Updates)), folder);
         Lyrics = new LyricsService(appleLyricsFile: Path.Combine(folder, "apple-music-lyrics.json"));
-        Usage = new UsageService(new DesktopSources(), secrets: Secrets, quotaCache: Path.Combine(folder, ClaudeQuotaCache.FileName),
+        Usage = new UsageService(new DesktopSources(Muse), secrets: Secrets, quotaCache: Path.Combine(folder, ClaudeQuotaCache.FileName),
             cursorPriceCache: Path.Combine(folder, CursorPrices.FileName));
         Notices = new NoticeCenter(this);
         Agents = new AgentCenter(Notices);

@@ -16,6 +16,7 @@ try
     await PiUsageTests.Run(root, Check);
     await HermesUsageTests.Run(root, Check);
     await CommandCodeUsageTests.Run(root, Check);
+    await MuseUsageTests.Run(root, Check);
     await ProfileDirectoryTests.Run(root, Check);
     SystemCleanupTests.Run(root, Check);
     SettingsFilterTests.Run(Check);
