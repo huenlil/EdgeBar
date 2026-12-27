@@ -30,12 +30,14 @@ internal sealed partial class PlannerPage : Grid
     private double _width, _height, _cell = AgendaCalendar.CellHeight;
     private (int Revision, DateOnly Month, DateOnly Day, DateOnly Today, AgendaWeekStart First, double Cell)? _calendarDrawn;
     private sealed record CalendarCell(Action<bool> Select, Action<double> Resize);
-    private readonly Dictionary<DateOnly, CalendarCell> _calendarCells = [];
-    private readonly List<Action<double>> _workWeekCells = [];
+    private Dictionary<DateOnly, CalendarCell> _calendarCells = [];
+    private List<Action<double>> _workWeekCells = [];
     private (AgendaWeekStart First, string Language, int LookGen)? _weekdaysDrawn;
     private (string BaseKey, string BlockState)? _blocksFast;
 
-    private Grid _monthHead = null!, _monthGrid = null!, _dayHead = null!, _week = null!;
+    private Grid _monthHead = null!, _dayHead = null!, _week = null!;
+    private Grid _monthColumn = null!, _monthPlace = null!;
+    private MonthSheet _monthGrid = null!;
     private Grid? _weekdays;
     private Border _status = null!, _body = null!, _footer = null!;
 
@@ -48,6 +50,7 @@ internal sealed partial class PlannerPage : Grid
     {
         _panel = panel;
         ClipToBounds = false;
+        IsVisibleChanged += (_, _) => { if (!IsVisible && _layout == AgendaLayout.Wide && _monthPlace is not null) RestMonths(ahead: false); };
         _markTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = MarkTime };
         _markTimer.Tick += (_, _) => { _markTimer.Stop(); _marked = null; Show(); };
         _noteSave = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = NoteDelay };
@@ -124,14 +127,15 @@ internal sealed partial class PlannerPage : Grid
     private void BuildFrame()
     {
         _calendarDrawn = null;
-        _calendarCells.Clear();
-        _workWeekCells.Clear();
+        _calendarCells = [];
+        _workWeekCells = [];
         _weekdaysDrawn = null;
         _blocksFast = null;
         Children.Clear(); RowDefinitions.Clear(); ColumnDefinitions.Clear();
         _monthHead = new Grid { Height = 24 };
         _dayHead = new Grid { Height = 24 };
-        _monthGrid = new Grid();
+        _monthGrid = new MonthSheet();
+        _monthTurning = _monthHovered = false;
         _weekdays = null;
         _week = new Grid { Height = AgendaCalendar.WeekHeight, Margin = new Thickness(0, 6, 0, 0) };
         _status = new Border { Visibility = Visibility.Collapsed };
@@ -146,14 +150,18 @@ internal sealed partial class PlannerPage : Grid
                 ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(AgendaCalendar.MonthWidth) });
                 ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(AgendaCalendar.Divider) });
                 ColumnDefinitions.Add(new ColumnDefinition());
-                var month = new Grid();
+                var month = _monthColumn = new Grid { Background = Brushes.Transparent };
+                month.MouseWheel += MonthWheel;
+                month.MouseEnter += (_, _) => { _monthHovered = true; BuildAhead(); };
+                month.MouseLeave += (_, _) => _monthHovered = false;
                 month.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24) });
                 month.RowDefinitions.Add(new RowDefinition { Height = new GridLength(22) });
                 month.RowDefinitions.Add(new RowDefinition());
                 month.Children.Add(_monthHead);
                 var weekdays = _weekdays = new Grid { Height = 18, Margin = new Thickness(0, 4, 0, 0) }; Grid.SetRow(weekdays, 1); month.Children.Add(weekdays);
-                _monthGrid.Margin = new Thickness(0, AgendaCalendar.MonthGap, 0, 0);
-                Grid.SetRow(_monthGrid, 2); month.Children.Add(_monthGrid);
+                _monthPlace = new Grid { Margin = new Thickness(0, AgendaCalendar.MonthGap, 0, 0), ClipToBounds = true, Children = { _monthGrid } };
+                _monthPlace.SizeChanged += (_, _) => RestMonths(ahead: false);
+                Grid.SetRow(_monthPlace, 2); month.Children.Add(_monthPlace);
                 Children.Add(month);
                 var line = new Border { Width = 1, Background = UI.Brush(Look.Hairline), HorizontalAlignment = HorizontalAlignment.Center };
                 Grid.SetColumn(line, 1); Children.Add(line);
@@ -214,7 +222,7 @@ internal sealed partial class PlannerPage : Grid
         switch (_layout)
         {
             case AgendaLayout.Wide:
-                Head(_monthHead, Title(AgendaText.Month(_month.Year, _month.Month)), null, _month != new DateOnly(today.Year, today.Month, 1), Loc.S("common.previous_month"), Loc.S("common.next_month"), -1, false);
+                ShowMonthHead();
                 Head(_dayHead, DayTitle(), Switches(), false, null, null, 0, false);
                 ShowCalendar();
                 break;
@@ -236,6 +244,9 @@ internal sealed partial class PlannerPage : Grid
                 break;
         }
     }
+
+    private void ShowMonthHead() =>
+        Head(_monthHead, Title(AgendaText.Month(_month.Year, _month.Month)), null, _month != new DateOnly(Today.Year, Today.Month, 1), Loc.S("common.previous_month"), Loc.S("common.next_month"), -1, false);
 
     private InkCentredText Title(string text) => AgendaDraw.Label(text, 15, Look.Primary, FontWeights.SemiBold);
 
@@ -351,8 +362,7 @@ internal sealed partial class PlannerPage : Grid
     {
         if (days) { Choose(_day.AddDays(direction)); return; }
         if (weeks) { Choose(_day.AddDays(7 * direction)); return; }
-        _month = _month.AddMonths(direction);
-        Show();
+        if (ShiftMonth(_month, direction) is { } next) ToMonth(next);
     }
 
     private void GoToday() => Choose(Today);
@@ -438,55 +448,15 @@ internal sealed partial class PlannerPage : Grid
             {
                 if (_calendarCells.TryGetValue(prev.Day, out var oldCell)) oldCell.Select(false);
                 if (_calendarCells.TryGetValue(_day, out var newCell)) newCell.Select(true);
+                _monthGrid.Chosen = _day;
             }
             _calendarDrawn = key;
             return;
         }
-        if (_layout == AgendaLayout.Wide) ShowMonth(first);
+        if (_layout == AgendaLayout.Wide)
+            ShowMonth(first, _calendarDrawn is { } left && left.First == key.First ? _month.CompareTo(left.Month) : 0);
         else ShowWeek(first);
         _calendarDrawn = key;
-    }
-
-    private void ShowMonth(AgendaWeekStart weekStart)
-    {
-        _calendarCells.Clear();
-        _workWeekCells.Clear();
-        _monthGrid.Children.Clear(); _monthGrid.RowDefinitions.Clear(); _monthGrid.ColumnDefinitions.Clear();
-        _monthGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(AgendaCalendar.WorkWeekWidth) });
-        for (int i = 0; i < 7; i++) _monthGrid.ColumnDefinitions.Add(new ColumnDefinition());
-        for (int i = 0; i < 6; i++) _monthGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(_cell) });
-        if (_weekdays is not null)
-        {
-            var weekKey = (weekStart, Loc.Language, Look.Generation);
-            if (_weekdaysDrawn != weekKey) { FillWeekdays(_weekdays, weekStart); _weekdaysDrawn = weekKey; }
-        }
-        var first = AgendaCalendar.FirstShown(_month.Year, _month.Month, weekStart);
-        for (int r = 0; r < 6; r++)
-        {
-            var rowStart = first.AddDays(r * 7);
-            bool currentWeek = Today >= rowStart && Today <= rowStart.AddDays(6);
-            var label = AgendaDraw.Words(AgendaText.RowWorkWeek(rowStart), 10, 17, currentWeek ? Look.Accent : Look.Tertiary, currentWeek ? FontWeights.SemiBold : null);
-            label.TextAlignment = TextAlignment.Center;
-            label.VerticalAlignment = VerticalAlignment.Top;
-            label.IsHitTestVisible = false;
-            var slot = new Grid { Children = { label }, IsHitTestVisible = false };
-            void Resize(double rowHeight)
-            {
-                slot.Height = rowHeight;
-                label.Margin = new Thickness(0, 6 + Math.Floor((rowHeight - AgendaCalendar.CellHeight) / 2), 2, 0);
-            }
-            Resize(_cell);
-            _workWeekCells.Add(Resize);
-            Grid.SetRow(slot, r); Grid.SetColumn(slot, 0);
-            _monthGrid.Children.Add(slot);
-        }
-        var marks = Book.Marks(first, 42);
-        for (int i = 0; i < 42; i++)
-        {
-            var cell = DayCell(marks[i], marks[i].Day.Month == _month.Month, _cell, week: false);
-            Grid.SetRow(cell, i / 7); Grid.SetColumn(cell, (i % 7) + 1);
-            _monthGrid.Children.Add(cell);
-        }
     }
 
     private void ShowWeek(AgendaWeekStart weekStart)
@@ -499,13 +469,13 @@ internal sealed partial class PlannerPage : Grid
         for (int i = 0; i < 7; i++)
         {
             _week.ColumnDefinitions.Add(new ColumnDefinition());
-            var cell = DayCell(marks[i], true, AgendaCalendar.WeekHeight, week: true);
+            var cell = DayCell(_calendarCells, marks[i], true, AgendaCalendar.WeekHeight, week: true);
             Grid.SetColumn(cell, i);
             _week.Children.Add(cell);
         }
     }
 
-    private FrameworkElement DayCell(AgendaDayMark mark, bool inMonth, double height, bool week)
+    private FrameworkElement DayCell(Dictionary<DateOnly, CalendarCell> cells, AgendaDayMark mark, bool inMonth, double height, bool week)
     {
         var day = mark.Day;
         bool chosen = day == _day, today = day == Today, weekend = IsWeekend(day.DayOfWeek);
@@ -545,7 +515,7 @@ internal sealed partial class PlannerPage : Grid
             if (!week) stack.Margin = new Thickness(0, 6 - DayInset.Top + Math.Floor((rowHeight - AgendaCalendar.CellHeight) / 2), 0, 0);
         }
         Resize(height);
-        _calendarCells[day] = new CalendarCell(on => { selected = on; Paint(); }, Resize);
+        cells[day] = new CalendarCell(on => { selected = on; Paint(); }, Resize);
         if (mark.InSpan)
             slot.Children.Add(new Border
             {

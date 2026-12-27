@@ -10,6 +10,7 @@ The planner page is on by default. Turn it off or resize it under Settings › E
 - Days with events have a dot under them; an event that spans several days draws a line under the dates from its first day to its last.
 - With to-dos set to "Stay on their day", past days with unfinished to-dos show a hollow ring.
 - Click a day to view it. Once you leave today, "Today" appears beside the title; click it to come back.
+- Click the arrows beside the title, or turn the mouse wheel over the calendar, to go month by month: down for the next month, up for the one before; on a touchpad each swipe moves one month. Over the calendar the wheel does not switch pages or change the volume.
 - When the panel is narrow, the calendar folds into one week under the date title, with arrows for the week before and after.
 - The week can start on Monday or Sunday (Settings › Planner › Events and to-dos › Month).
 

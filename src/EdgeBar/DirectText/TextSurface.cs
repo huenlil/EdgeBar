@@ -63,6 +63,11 @@ internal sealed class TextGlow : Canvas
 
 internal static class TextSurface
 {
+    private static readonly DependencyProperty FadesOnGroundProperty =
+        DependencyProperty.RegisterAttached("FadesOnGround", typeof(bool), typeof(TextSurface), new PropertyMetadata(false));
+    internal static void SetFadesOnGround(UIElement element, bool value) => element.SetValue(FadesOnGroundProperty, value);
+    private static bool FadesOnGround(DependencyObject element) => (bool)element.GetValue(FadesOnGroundProperty);
+
     internal static readonly DependencyProperty DeclaredGroundProperty = DependencyProperty.RegisterAttached(
         "DeclaredGround", typeof(Color?), typeof(TextSurface), new PropertyMetadata(null));
     internal static void SetDeclaredGround(DependencyObject target, Color? color) => target.SetValue(DeclaredGroundProperty, color);
@@ -180,7 +185,7 @@ internal static class TextSurface
         List<Color>? layers = null;
         for (Visual? node = owner; node != null; node = VisualTreeHelper.GetParent(node) as Visual)
         {
-            if (node is UIElement surface && (surface.Opacity < 1 || surface.Effect != null || Masked(owner, surface))) return null;
+            if (node is UIElement surface && (surface.Opacity < 1 && !FadesOnGround(surface) || surface.Effect != null || Masked(owner, surface))) return null;
             if (node is IslandBorder island && (island.SurfaceOpacity < 1 || island.MaterialOpacity > 0 &&
                 (island.Gradient != null || island.Decor != null || island.Pattern != null))) return null;
             if (ground.HasValue) continue;
@@ -212,6 +217,7 @@ internal static class TextSurface
                     var other = (Visual)VisualTreeHelper.GetChild(node, i);
                     if (other == child) break;
                     if (other is UIElement { Visibility: not Visibility.Visible } or UIElement { Opacity: 0 }) continue;
+                    if (FadesOnGround(child) && FadesOnGround(other)) continue;
                     if (area.IsEmpty) return null;
                     if (other is FrameworkElement { ClipToBounds: true, Effect: null } clipped)
                     {

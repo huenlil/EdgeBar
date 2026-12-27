@@ -168,8 +168,8 @@ public partial class MainWindow
         public DeckSide SideOf(ShelfSide side) => side == ShelfSide.Clipboard ? Clips : Files;
     }
     private Deck? _deck;
-    private readonly HorizontalSwipe _shelfSwipe = new(), _stripScroll = new();
-    private long _stripTouchpadUntil;
+    private readonly HorizontalSwipe _shelfSwipe = new();
+    private readonly WheelSteps _stripScroll = new();
     private static readonly IEasingFunction DeckEase = FrozenEase(.22, 1, .36, 1), DeckFade = FrozenEase(.25, .1, .25, 1);
     private static IEasingFunction FrozenEase(double x1, double y1, double x2, double y2) { var ease = new BezierEase(x1, y1, x2, y2); ease.Freeze(); return ease; }
 
@@ -393,13 +393,7 @@ public partial class MainWindow
         title.MouseLeftButtonUp += (_, e) => { e.Handled = true; BringForward(side == ShelfSide.Clipboard ? ShelfSide.Files : ShelfSide.Clipboard); };
     }
 
-    private bool StripWheel(int delta)
-    {
-        long now = Environment.TickCount64;
-        int step = _stripScroll.Feed(delta, DateTimeOffset.UtcNow);
-        if (delta % Mouse.MouseWheelDeltaForOneLine != 0) _stripTouchpadUntil = now + (long)HorizontalSwipe.Quiet.TotalMilliseconds;
-        return now < _stripTouchpadUntil ? step != 0 : delta != 0;
-    }
+    private bool StripWheel(int delta) => _stripScroll.Feed(delta, DateTimeOffset.UtcNow) != 0;
 
     private void BringForward(ShelfSide side)
     {
