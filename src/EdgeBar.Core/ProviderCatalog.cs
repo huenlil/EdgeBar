@@ -13,6 +13,7 @@ public static class ProviderCatalog
     public static readonly ProviderId[] UsageSources = [.. BuiltIns, ProviderId.OpenCode, ProviderId.Pi, ProviderId.Hermes, ProviderId.CommandCode];
     public static bool IsBuiltIn(ProviderId id) => AutomaticSources.Contains(id);
     public static bool IsUsageSource(ProviderId id) => UsageSources.Contains(id);
+    public static string UsageTip(ProviderId? id) => id is { } some ? UsageTip(some) : Loc.S("providercatalog.no_usage_tip");
     public static string UsageTip(ProviderId id) => id switch
     {
         ProviderId.Pi => Loc.S("providercatalog.local_pi_sessions_all_providers"),
@@ -37,6 +38,7 @@ public static class ProviderCatalog
         ProviderId.Muse => Loc.S("providercatalog.muse_description"),
         _ => ""
     };
+    public static string UsageName(ProviderId? id) => id is { } some ? Name(some) : Loc.S("providercatalog.no_usage");
     public static string UsageName(ProviderId id) => Name(id);
     public static string QuotaTip(ProviderId id) => Loc.S("providercatalog.quota_source") + Name(id) + (QuotaDescription(id) is { Length: > 0 } text ? "\n" + text : "");
     public static string Group(ProviderId id) => IsBuiltIn(id) ? Loc.S("providercatalog.read_automatically") : Loc.S("providercatalog.entered_by_hand");

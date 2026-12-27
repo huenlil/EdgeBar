@@ -1,12 +1,12 @@
 namespace EdgeBar.Core;
 
-public sealed record DashboardColumn(AppEntry Entry, ProviderSnapshot Quota, ProviderSnapshot Usage);
+public sealed record DashboardColumn(AppEntry Entry, ProviderSnapshot Quota, ProviderSnapshot? Usage);
 
 public static class DashboardUsage
 {
     public static IReadOnlyList<DashboardColumn> Columns(AppSettings settings, IReadOnlyList<ProviderSnapshot> snapshots)
         => settings.EnabledApps.Select(entry => new DashboardColumn(entry,
-            Quota(entry, snapshots), Find(snapshots, entry.UsageSource))).ToList();
+            Quota(entry, snapshots), entry.UsageSource is { } usage ? Find(snapshots, usage) : null)).ToList();
 
     public static IReadOnlyList<ProviderSnapshot> Statistics(AppSettings settings, IReadOnlyList<ProviderSnapshot> snapshots)
         => settings.StatisticsProviders.Select(id => Find(snapshots, id)).ToList();

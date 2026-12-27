@@ -45,10 +45,29 @@ internal static class DashboardUsageTests
         check("Mixed/duplicate columns isolate quota vs statistics, deduplicate totals, repair copied IDs, and honor visibility switches",
             namesHandled && stillEnabled && settings.RequiredProviders.SetEquals([ProviderId.Claude, ProviderId.Codex])
             && columns.Count == 2 && ReferenceEquals(columns[0].Quota, quota) && ReferenceEquals(columns[0].Usage, usage)
-            && missingQuota.Quota.Quotas.Count == 0 && missingQuota.Usage.UsageAvailable
-            && !missingUsage.Usage.UsageAvailable && missingUsage.Usage.Entries.Count == 0
+            && missingQuota.Quota.Quotas.Count == 0 && missingQuota.Usage!.UsageAvailable
+            && !missingUsage.Usage!.UsageAvailable && missingUsage.Usage.Entries.Count == 0
             && total.Rows.Count == 1 && total.Entries.Sum(e => e.Total) == 100
             && ringsKeep && noneWanted && copied.Apps.Select(a => a.InstanceId).Distinct().Count() == 2);
+
+        // Quota-only defaults UsageSource to null, explicit null survives round-trip, and explicit usage source is kept.
+        var quotaOnly = JsonSerializer.Deserialize<AppSettings>("""{"Apps":[{"QuotaSource":"muse"},{"QuotaSource":"openrouter"},{"QuotaSource":"claude","UsageSource":null},{"QuotaSource":"codex"},{"QuotaSource":"muse","UsageSource":1}]}""")!;
+        quotaOnly.Normalize();
+        var quotaOnlySaved = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(quotaOnly))!;
+        quotaOnlySaved.Normalize();
+        var museOnlySettings = new AppSettings { Apps = [new AppEntry { QuotaSource = ProviderId.Muse }] };
+        museOnlySettings.Normalize();
+        var museCol = DashboardUsage.Columns(museOnlySettings, [new ProviderSnapshot(ProviderId.Muse)]).Single();
+        check("Quota-only sources default UsageSource to null and explicit null survives serialization",
+            quotaOnly.Apps[0].UsageSource is null
+            && quotaOnly.Apps[1].UsageSource is null
+            && quotaOnly.Apps[2].UsageSource is null
+            && quotaOnly.Apps[3].UsageSource == ProviderId.Codex
+            && quotaOnly.Apps[4].UsageSource == ProviderId.Codex
+            && quotaOnlySaved.Apps.Select(a => a.UsageSource).SequenceEqual([null, null, null, ProviderId.Codex, ProviderId.Codex])
+            && museOnlySettings.RequiredProviders.SetEquals([ProviderId.Muse])
+            && museOnlySettings.StatisticsProviders.Count == 0
+            && museCol.Usage is null);
 
         // BalanceTarget & QuotaTargets semantics and normalization.
         var balanceRow = new AppEntry { QuotaSource = ProviderId.OpenRouter, BalanceTarget = 100 };

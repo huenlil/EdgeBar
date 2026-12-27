@@ -243,6 +243,7 @@ public sealed partial class SettingsWindow
             finally { _browserLogins.Remove(entry.InstanceId); _readingLogins.Remove(entry.InstanceId); cancellation.Dispose(); Show(); LoginChanged?.Invoke(entry.InstanceId); }
         };
         signOut.Click += (_, _) => { _app.Muse.SignOut(Guid.Empty); Failed(""); Show(); LoginChanged?.Invoke(entry.InstanceId); _ = _app.MainPanel.RefreshAsync(); };
+        Show();
         WatchLogin(controls, entry.InstanceId, Show);
         actions.Children.Add(state); actions.Children.Add(signIn); actions.Children.Add(signOut);
         controls.Children.Add(actions); controls.Children.Add(failure);

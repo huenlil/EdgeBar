@@ -14,7 +14,7 @@ public partial class MainWindow
     internal void ShowModelDetails(bool details)
     {
         if (!IsUsagePage && Settings.UsagePage) SelectPage(PanelPage.Usage, remember: false);
-        bool wanted = details && Settings.UsagePage;
+        bool wanted = details && Settings.UsagePage && Settings.StatisticsProviders.Count > 0;
         if (wanted != _details) _usageHandover = wanted ? Handover.Forward : Handover.Back;
         _details = wanted;
         bool closedPopup = false;
@@ -79,11 +79,11 @@ public partial class MainWindow
         double columnWidth = (width - EdgeInset * 2) / count;
         var views = columns.Select(x => Quotas(x.Entry, x.Quota)).ToList();
         double top = ColumnsTop(height);
-        var (layout, inline, wide) = Fit(count, views.Max(view => view.Slots), columnWidth, height, top);
+        var (layout, inline, wide) = Fit(count, views.Max(view => view.Slots), columnWidth, height, top, columns.Any(c => c.Usage is not null));
         return new ColumnFit(columns, layout, inline, wide, count, pageSize, columnWidth, views, top);
     }
 
-    private static (Layout Layout, bool Inline, bool Wide) Fit(int count, int slots, double columnWidth, double panelHeight, double top)
+    private static (Layout Layout, bool Inline, bool Wide) Fit(int count, int slots, double columnWidth, double panelHeight, double top, bool footerAllowed)
     {
         bool wide = count == 1 && columnWidth >= 480 && slots <= 2;
         var byWidth = columnWidth >= 220 ? Tier.Default : columnWidth >= 170 ? Tier.Dense : Tier.Compact;
@@ -93,13 +93,13 @@ public partial class MainWindow
             var layout = Layout.For(tier); if (wide) layout = layout.Wide();
             bool inline = columnWidth >= (tier == Tier.Grand ? 440 : tier == Tier.Roomy ? 400 : tier == Tier.Default ? 340 : 300) && count <= 2;
             double available = panelHeight - top - layout.Bottom - ColumnTopInset;
-            var candidates = panelHeight < 200 ? [layout with { Footer = false }]
+            var candidates = !footerAllowed || panelHeight < 200 ? [layout with { Footer = false }]
                 : layout.Footer ? new[] { layout } : [layout with { Footer = true, FootTop = 4, FootBottom = 3 },
                     layout with { Footer = true, FootTop = 4, FootBottom = 3, Name = Math.Min(layout.Name, 14), Head = Math.Min(layout.Head, 22) }, layout];
             foreach (var candidate in candidates)
                 if (candidate.Required(wide ? 1 : slots, inline) <= available) return (candidate, inline, wide);
         }
-        return (Layout.For(Tier.Tiny), false, wide);
+        return (Layout.For(Tier.Tiny) with { Footer = false }, false, wide);
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ProviderSnapshot, Dictionary<(int Days, DateTime Start), List<TokenEntry>>> EntryFilters = new();
@@ -135,7 +135,7 @@ public partial class MainWindow
 
     private UsageBuild? CurrentBuild(ColumnFit? fit)
     {
-        if (_details && Settings.UsagePage && Settings.EnabledApps.Count > 0)
+        if (_details && Settings.UsagePage && Settings.StatisticsProviders.Count > 0)
         {
             var apps = string.Join(",", _modelApps.Order());
             return new ModelDetailsBuild(Snapshots, Settings, ModelRange, apps, _modelChart, _trendCost, _trendHourly,
@@ -204,7 +204,7 @@ public partial class MainWindow
         if (resizingColumns && cacheHit) return;
         bool shown = UsageContent.IsVisible && _expanded && !_preview;
         ShowPageContent(PanelPage.Usage);
-        if (!Settings.UsagePage) _details = false;
+        if (!Settings.UsagePage || Settings.StatisticsProviders.Count == 0) _details = false;
         RefreshStatus();
         if (_detailPopup is not null) { _flippedColumn = null; return; }
         if (cacheHit && _usageHandover == Handover.None && UsageContent.Children.Count > 0)
@@ -360,7 +360,7 @@ public partial class MainWindow
     private bool ReadComing => (_lead ?? this)._refreshing || Settings.UsageAutoSync;
     private bool Awaiting(ProviderSnapshot snapshot) => !_firstReadEnded && ReadComing && snapshot.Metrics.Count == 0 && !snapshot.LiveQuota && snapshot.QuotaTime is null && snapshot.Status == snapshot.StatusLabel;
 
-    private FrameworkElement Column(AppEntry entry, ProviderSnapshot snapshot, ProviderSnapshot usage, QuotaView view, Layout layout, bool inline, bool wide, bool center, bool separator, double innerWidth)
+    private FrameworkElement Column(AppEntry entry, ProviderSnapshot snapshot, ProviderSnapshot? usage, QuotaView view, Layout layout, bool inline, bool wide, bool center, bool separator, double innerWidth)
     {
         bool awaiting = Awaiting(snapshot);
         int blocks = awaiting ? view.Slots : view.Quotas.Count;
@@ -480,7 +480,7 @@ public partial class MainWindow
         if (snapshot.LastSeenAt is not null) body.Opacity = UsageLastSeen.Dimmed;
         Grid.SetRow(body, 1); column.Children.Add(body);
 
-        if (layout.Footer)
+        if (layout.Footer && usage is not null)
         {
             var footer = new StackPanel();
             footer.Children.Add(new Border { Height = 1, Background = UI.Brush(Look.Hairline), Margin = new Thickness(0, layout.FootTop, 0, layout.FootBottom) });

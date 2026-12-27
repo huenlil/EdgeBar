@@ -1234,6 +1234,8 @@
   "providercatalog.hermes_agent_cli_desktop_app_all": "Hermes Agent CLI + desktop app (all profiles)",
   "providercatalog.local_pi_sessions_all_providers": "Local Pi sessions (all providers)",
   "providercatalog.muse_description": "Sign in to your Muse account in the browser from settings to read account quota and remaining tokens",
+  "providercatalog.no_usage": "None",
+  "providercatalog.no_usage_tip": "Do not show Today and 7-day token usage or cost",
   "providercatalog.only_the_weekly_allowance_of_the": "Only the weekly allowance of the account signed in to the Grok Bot desktop app is shown",
   "providercatalog.opencode_cli_desktop_app": "OpenCode CLI + desktop app",
   "providercatalog.quota_source": "Quota source: ",

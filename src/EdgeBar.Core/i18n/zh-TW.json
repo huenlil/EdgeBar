@@ -1234,6 +1234,8 @@
   "providercatalog.hermes_agent_cli_desktop_app_all": "Hermes Agent CLI + 桌面版（所有 profile）",
   "providercatalog.local_pi_sessions_all_providers": "Pi 本機會話（所有提供商）",
   "providercatalog.muse_description": "在設定中透過瀏覽器登入 Muse 帳號，讀取帳號額度與剩餘 Token",
+  "providercatalog.no_usage": "無",
+  "providercatalog.no_usage_tip": "不顯示今日與 7 日 Token 用量及費用",
   "providercatalog.only_the_weekly_allowance_of_the": "只顯示 Grok Bot 桌面版登入帳戶的每週額度",
   "providercatalog.opencode_cli_desktop_app": "OpenCode CLI + 桌面版",
   "providercatalog.quota_source": "配額來源：",

@@ -886,8 +886,8 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     private Button SourceSelector(AppEntry entry, bool quota)
     {
         string role = quota ? Loc.S("settingswindow.quota_source") : Loc.S("settingswindow.usage_app");
-        ProviderId selected = quota ? entry.QuotaSource : entry.UsageSource;
-        string Label(ProviderId id) => quota ? AppPresets.Name(id) : ProviderCatalog.UsageName(id);
+        ProviderId? selected = quota ? entry.QuotaSource : entry.UsageSource;
+        string Label(ProviderId? id) => quota ? AppPresets.Name(id!.Value) : ProviderCatalog.UsageName(id);
         var select = new DropDownButton { Style = (Style)FindResource("SettingsButton"), Value = () => Label(selected) };
         var selectContent = new DockPanel();
         var chevron = Chevron(); chevron.Foreground = UI.Brush(TextSecondary); chevron.Margin = new Thickness(8, ChevronDrop.Top, 0, ChevronDrop.Bottom); DockPanel.SetDock(chevron, Dock.Right); selectContent.Children.Add(chevron);
@@ -895,7 +895,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         selectLabel.VerticalAlignment = VerticalAlignment.Center; selectLabel.TextTrimming = TextTrimming.CharacterEllipsis;
         selectContent.Children.Add(selectLabel);
         select.Content = selectContent; select.Height = 34;
-        select.ToolTip = quota ? ProviderCatalog.QuotaTip(selected) : ProviderCatalog.UsageTip(selected);
+        select.ToolTip = quota ? ProviderCatalog.QuotaTip(selected!.Value) : ProviderCatalog.UsageTip(selected);
         select.HorizontalContentAlignment = HorizontalAlignment.Stretch; select.VerticalAlignment = VerticalAlignment.Center;
         select.Padding = new Thickness(9, 0, 9, 0); select.Margin = new Thickness(6, 0, 6, 0);
         select.Background = UI.Brush(_palette.Input); select.BorderBrush = UI.Brush(_palette.InputBorder);
@@ -905,16 +905,19 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         var items = new StackPanel { Width = 208 };
         Button? current = null;
         string? group = null;
-        foreach (var id in quota ? ProviderCatalog.Sources : ProviderCatalog.UsageSources)
+        IEnumerable<ProviderId?> options = quota
+            ? ProviderCatalog.Sources.Cast<ProviderId?>()
+            : ProviderCatalog.UsageSources.Cast<ProviderId?>().Prepend(null);
+        foreach (var id in options)
         {
-            if (quota && ProviderCatalog.Group(id) != group)
+            if (quota && ProviderCatalog.Group(id!.Value) != group)
             {
-                group = ProviderCatalog.Group(id);
+                group = ProviderCatalog.Group(id.Value);
                 if (items.Children.Count > 0) items.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider), Margin = new Thickness(4, 5, 4, 3) });
                 var header = TextLine(group, 10.5, TextTertiary); header.Margin = new Thickness(10, 4, 10, 3); items.Children.Add(header);
             }
             var item = MenuEntry(Label(id), "", true, id == selected);
-            item.ToolTip = quota ? ProviderCatalog.QuotaTip(id) : ProviderCatalog.UsageTip(id);
+            item.ToolTip = quota ? ProviderCatalog.QuotaTip(id!.Value) : ProviderCatalog.UsageTip(id);
             if (id == selected) current = item;
             item.Click += (_, _) =>
             {
@@ -928,14 +931,22 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
                     var current = s.Entry(entry.InstanceId)!;
                     if (quota)
                     {
-                        current.QuotaSource = id; current.Site = ""; current.Script = id == ProviderId.Custom ? ProviderScripts.Example : ""; current.SecretRevision = Guid.Empty;
+                        var previousQuota = current.QuotaSource;
+                        current.QuotaSource = id!.Value;
+                        current.Site = "";
+                        current.Script = id == ProviderId.Custom ? ProviderScripts.Example : "";
+                        current.SecretRevision = Guid.Empty;
+                        if (current.UsageSource is null || current.UsageSource == previousQuota)
+                            current.UsageSource = ProviderCatalog.IsUsageSource(id.Value) ? id.Value : null;
                     }
                     else current.UsageSource = id;
                 });
-                if (quota && !ProviderCatalog.IsBuiltIn(id)) { CollapseSourceRows(); _expandedSource = entry.InstanceId; }
+                if (quota && (!ProviderCatalog.IsBuiltIn(id!.Value) || ProviderCatalog.HasLogin(id.Value))) { CollapseSourceRows(); _expandedSource = entry.InstanceId; }
                 RefreshAppRow(entry.InstanceId);
             }
             AutomationProperties.SetName(item, Loc.S("settingswindow.select") + Label(id)); items.Children.Add(item);
+            if (!quota && id is null)
+                items.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider), Margin = new Thickness(4, 5, 4, 5) });
         }
         var list = new ScrollViewer
         {

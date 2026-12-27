@@ -190,10 +190,15 @@ public static class ClockColors
 public sealed class AppEntry
 {
     private ProviderId? _usageSource;
+    private bool _usageSourceSet;
     public Guid InstanceId { get; set; } = Guid.NewGuid();
     [JsonConverter(typeof(QuotaSourceConverter))]
     public ProviderId QuotaSource { get; set; }
-    public ProviderId UsageSource { get => _usageSource ?? (ProviderCatalog.IsUsageSource(QuotaSource) ? QuotaSource : ProviderId.Claude); set => _usageSource = value; }
+    public ProviderId? UsageSource
+    {
+        get => _usageSourceSet ? _usageSource : (ProviderCatalog.IsUsageSource(QuotaSource) ? QuotaSource : null);
+        set { _usageSource = value; _usageSourceSet = true; }
+    }
     public string Site { get; set; } = "";
     public string Script { get; set; } = "";
     public Guid SecretRevision { get; set; }
@@ -244,7 +249,7 @@ public sealed class AppEntry
     }
     public void Normalize()
     {
-        UsageSource = ProviderCatalog.IsUsageSource(UsageSource) ? UsageSource : ProviderId.Claude;
+        UsageSource = UsageSource is { } usage && ProviderCatalog.IsUsageSource(usage) ? usage : null;
         Site = ProviderCatalog.NormalizeSite(Site ?? "", QuotaSource != ProviderId.Custom);
         Script ??= "";
         if (QuotaSource == ProviderId.Custom && Script.Trim().Length == 0) Script = ProviderScripts.Example;
@@ -839,8 +844,10 @@ public sealed class AppSettings
     [JsonIgnore] public bool ShownAppsFull => ConfiguredApps.Count >= AppPresets.MaximumShownApps;
     [JsonIgnore] public bool QuotaWanted => UsagePage || ShowsSummary(Style) || IslandFromIndicator is { } island && ShowsSummary(island);
     [JsonIgnore] public IReadOnlyList<AppEntry> EnabledApps => QuotaWanted ? ConfiguredApps : [];
-    [JsonIgnore] public IReadOnlySet<ProviderId> RequiredProviders => EnabledApps.SelectMany(app => new[] { app.QuotaSource, app.UsageSource }).ToHashSet();
-    [JsonIgnore] public IReadOnlyList<ProviderId> StatisticsProviders => EnabledApps.Select(app => app.UsageSource).Distinct().ToList();
+    [JsonIgnore] public IReadOnlySet<ProviderId> RequiredProviders => EnabledApps
+        .SelectMany(app => app.UsageSource is { } usage ? new[] { app.QuotaSource, usage } : [app.QuotaSource]).ToHashSet();
+    [JsonIgnore] public IReadOnlyList<ProviderId> StatisticsProviders => EnabledApps
+        .Select(app => app.UsageSource).OfType<ProviderId>().Distinct().ToList();
     [JsonIgnore] public double MinimumWidth => Math.Clamp(Math.Max(440, AppPresets.MinimumColumnWidth * Math.Max(1, ConfiguredApps.Count) + 40), 440, 1200);
     public (double Width, double Height) PresetSize(PanelSize size)
     {
@@ -854,7 +861,7 @@ public sealed class AppSettings
     public void SetEnabled(ProviderId id, bool enabled)
     {
         var entries = Apps.Where(app => app.QuotaSource == id || app.UsageSource == id).ToList();
-        if (entries.Count == 0) { if (enabled) Apps.Add(new AppEntry { QuotaSource = id, UsageSource = id, Enabled = !ShownAppsFull }); }
+        if (entries.Count == 0) { if (enabled) Apps.Add(new AppEntry { QuotaSource = id, UsageSource = ProviderCatalog.IsUsageSource(id) ? id : null, Enabled = !ShownAppsFull }); }
         else foreach (var entry in entries) entry.Enabled = enabled;
     }
     public WindowBehavior Behavior(ScreenContext context, string? processName = null, string? imagePath = null,
