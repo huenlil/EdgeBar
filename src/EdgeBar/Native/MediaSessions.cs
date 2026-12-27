@@ -99,9 +99,12 @@ internal sealed class MediaSessions : IDisposable
             manager.CurrentSessionChanged += CurrentChanged;
             _sessionListDirty = true; Error = null; Schedule();
         }
-        catch (Exception ex) { Error = Loc.S("mediasessions.media_sessions_could_not_be_read") + ex.Message; }
+        catch (Exception ex) { Error = SessionReadError(ex.Message); }
         finally { _requestingManager = false; }
     }
+    internal static string SessionReadError(string message)
+        => Loc.S("mediasessions.media_sessions_could_not_be_read") +
+            string.Join(" ", message.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct());
     private void SessionsChanged(GlobalSystemMediaTransportControlsSessionManager sender, SessionsChangedEventArgs args)
         => _dispatcher.BeginInvoke(() => { _sessionListDirty = true; Schedule(); });
     private void CurrentChanged(GlobalSystemMediaTransportControlsSessionManager sender, CurrentSessionChangedEventArgs args) => Schedule();

@@ -31,6 +31,7 @@ public sealed record MediaTrack
     public TimeSpan ReportedPosition { get; init; }
     public DateTimeOffset PositionAt { get; init; } = DateTimeOffset.UtcNow;
     public double Rate { get; init; } = 1;
+    public bool Advancing => State == MediaState.Playing && Rate != 0;
     public TimeSpan Duration => End > Start ? End - Start : TimeSpan.Zero;
     public string SongKey => $"{Title}\n{Artist}\n{Album}\n{Math.Round(Duration.TotalSeconds)}";
     public string SongCacheKey => SongKey;

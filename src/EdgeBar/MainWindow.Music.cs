@@ -71,7 +71,6 @@ public partial class MainWindow
     private Button? _musicFullControl;
     private IReadOnlyList<MusicPlayerTarget>? _musicLaunchers;
     private bool _musicLaunchersLoading;
-    private TextBlock? _musicLauncherNote;
     private readonly Dictionary<MediaCommand, (MusicControlButton Button, string Icon)> _musicControlButtons = new();
     private (MediaCommand Id, long At)? _musicPointerClick;
     private MusicControlButton? _musicVolume;
@@ -384,21 +383,67 @@ public partial class MainWindow
         shift.BeginAnimation(TranslateTransform.YProperty, rise);
         titles.BeginAnimation(OpacityProperty, fade);
     }
-    private bool AddMusicLaunchers(StackPanel empty)
+    internal static StackPanel EmptyMusicPage(MusicLayout layout, PanelLook look, IReadOnlyList<MusicPlayerTarget> players, Style tileStyle, string? error)
     {
-        _ = RefreshMusicLaunchersAsync();
-        if (_musicLaunchers is null) return false;
-        if (_musicLaunchers.Count == 0) return false;
-        var tiles = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        foreach (var player in _musicLaunchers) tiles.Children.Add(MusicLauncherTile(player));
-        empty.Children.Add(tiles);
-        _musicLauncherNote = UI.Text("", 10.5, Look.Tertiary);
-        _musicLauncherNote.TextAlignment = TextAlignment.Center;
-        _musicLauncherNote.HorizontalAlignment = HorizontalAlignment.Center;
-        _musicLauncherNote.Margin = new Thickness(0, 8, 0, 0);
-        _musicLauncherNote.Visibility = Visibility.Collapsed;
-        empty.Children.Add(_musicLauncherNote);
-        return true;
+        const double tile = 54, caption = 22, gap = 10, line = 16;
+        var empty = new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Width = layout.BodyWidth, UseLayoutRounding = false
+        };
+        var idle = UI.Fixed(Loc.S("mainwindow_music.nothing_is_playing"), 14, caption, look.Secondary);
+        idle.TextAlignment = TextAlignment.Center;
+        var note = UI.Line("", 11.5, look.Tertiary);
+        note.TextAlignment = TextAlignment.Center;
+        note.TextWrapping = TextWrapping.Wrap;
+        note.LineHeight = line;
+        note.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        note.SetValue(SuppressToolTipsProperty, false);
+
+        double room = layout.BodyHeight - caption;
+        if (players.Count == 0)
+        {
+            var icon = MusicVisuals.Icon("music", 26, look: look);
+            icon.HorizontalAlignment = HorizontalAlignment.Center;
+            empty.Children.Add(icon);
+            room -= icon.Height;
+        }
+        else
+        {
+            int fit = Math.Max(1, (int)((room - gap - 2 * line) / tile));
+            int columns = Math.Max(1, (int)(layout.BodyWidth / tile));
+            if (players.Count > fit * columns) columns = Math.Max(1, (int)((layout.BodyWidth - 9) / tile));
+            var rows = new StackPanel();
+            foreach (var group in players.Chunk(columns))
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+                foreach (var player in group) row.Children.Add(MusicLauncherTile(player, tileStyle, look, ShowNote));
+                rows.Children.Add(row);
+            }
+            room -= Math.Min(fit, rows.Children.Count) * tile;
+            empty.Children.Add(rows.Children.Count <= fit ? rows : PassWheel(new ScrollViewer
+            {
+                Content = rows, MaxHeight = fit * tile, Focusable = false,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            }));
+        }
+        empty.Children.Add(idle);
+        empty.Children.Add(note);
+        ShowNote(null);
+        return empty;
+
+        void ShowNote(string? launchError)
+        {
+            note.Text = launchError ?? error ?? "";
+            note.Foreground = UI.Brush(launchError is null ? look.Tertiary : look.Hex("danger"));
+            note.Visibility = note.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            note.MaxHeight = double.PositiveInfinity;
+            note.Measure(new Size(layout.BodyWidth, double.PositiveInfinity));
+            double limit = room >= 2 * line ? 2 * line : line;
+            note.ToolTip = note.DesiredSize.Height > limit ? note.Text : null;
+            idle.Margin = new Thickness(0, Math.Clamp(room - Math.Min(limit, note.DesiredSize.Height), 0, gap), 0, 0);
+            note.MaxHeight = limit;
+        }
     }
 
     private async Task RefreshMusicLaunchersAsync()
@@ -424,36 +469,25 @@ public partial class MainWindow
         return true;
     }
 
-    private Button MusicLauncherTile(MusicPlayerTarget player)
+    private static Button MusicLauncherTile(MusicPlayerTarget player, Style style, PanelLook look, Action<string?> showNote)
     {
-        Image? icon = MusicLauncher.Art(player.Kind) is { } art
+        FrameworkElement icon = MusicLauncher.Art(player.Kind) is { } art
             ? new Image { Source = art, Width = 34, Height = 34, Stretch = Stretch.Uniform }
-            : null;
-        if (icon is not null) RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
+            : MusicVisuals.Icon("music", 22, look: look);
+        RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
         string opens = Loc.S("mainwindow_music.open") + MusicLauncher.FullName(player.Kind);
-        var tile = new Button { Style = (Style)FindResource("MusicLauncherTile"), Content = icon };
+        var tile = new Button { Style = style, Content = icon };
         AutomationProperties.SetName(tile, opens);
-        tile.Click += async (_, _) => await OpenMusicPlayer(player, tile);
+        tile.Click += async (_, _) =>
+        {
+            if (!tile.IsEnabled) return;
+            tile.IsEnabled = false;
+            showNote(null);
+            var result = await MusicLauncher.LaunchAsync(player);
+            tile.IsEnabled = true;
+            if (!result.Ok) showNote(Loc.S("mainwindow_music.could_not_open_the_player") + (result.Error ?? Loc.S("mainwindow_music.unknown_error")));
+        };
         return tile;
-    }
-
-    private async Task OpenMusicPlayer(MusicPlayerTarget player, Button tile)
-    {
-        if (!tile.IsEnabled) return;
-        tile.IsEnabled = false;
-        if (_musicLauncherNote is not null) _musicLauncherNote.Visibility = Visibility.Collapsed;
-        var result = await MusicLauncher.LaunchAsync(player);
-        if (!tile.IsLoaded) return;
-        tile.IsEnabled = true;
-        if (!result.Ok) ShowMusicLauncherError(result.Error);
-    }
-
-    private void ShowMusicLauncherError(string? error)
-    {
-        if (_musicLauncherNote is null) return;
-        _musicLauncherNote.Text = Loc.S("mainwindow_music.could_not_open_the_player") + (error ?? Loc.S("mainwindow_music.unknown_error"));
-        _musicLauncherNote.Foreground = UI.Brush(Look.Hex("danger"));
-        _musicLauncherNote.Visibility = Visibility.Visible;
     }
 
     private void RenderMusic()
@@ -527,16 +561,8 @@ public partial class MainWindow
         {
             MusicContent.Children.Clear(); _musicControls = null; _musicFullControl = null; _musicControlButtons.Clear();
             _musicVolume = null; CloseVolumeLever(); _volumeLeverBuilt = default;
-            var empty = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MaxWidth = Math.Max(200, w - 60) };
-            if (!AddMusicLaunchers(empty))
-            {
-                var icon = MusicVisuals.Icon("music", 26, look: Look); icon.HorizontalAlignment = HorizontalAlignment.Center; empty.Children.Add(icon);
-            }
-            var idle = UI.Fixed(Loc.S("mainwindow_music.nothing_is_playing"), 14, 22, Look.Secondary); idle.HorizontalAlignment = HorizontalAlignment.Center; idle.Margin = new Thickness(0, 10, 0, 0); empty.Children.Add(idle);
-            if (_media?.Error is { } error)
-            {
-                var hint = UI.Line(error, 11.5, Look.Tertiary); hint.TextWrapping = TextWrapping.Wrap; hint.TextAlignment = TextAlignment.Center; hint.HorizontalAlignment = HorizontalAlignment.Center; empty.Children.Add(hint);
-            }
+            _ = RefreshMusicLaunchersAsync();
+            var empty = EmptyMusicPage(layout, Look, _musicLaunchers ?? [], (Style)FindResource("MusicLauncherTile"), _media?.Error);
             MusicContent.Children.Add(empty); _handover.Release(empty, motion); return;
         }
         var body = new Grid();
@@ -1469,7 +1495,7 @@ public partial class MainWindow
         _karaokeCompact = compactKaraoke && words is not null;
         if (_compactMarquee is not null) _compactMarquee.Karaoke(compactKaraoke ? words : null, compactKaraoke ? Animated(sweep) : default);
         var targetMarquee = page ? _lyricCurrent : (_karaokeCompact ? _compactMarquee : null);
-        if (Animates && track.State == MediaState.Playing && targetMarquee is not null && words is not null && MusicPresentationVisible
+        if (Animates && track.Advancing && targetMarquee is not null && words is not null && MusicPresentationVisible
             && (sweep.Rate > 0 || !targetMarquee.SweepSettled))
         { _karaokePage = page; RowFrames.Start(this, KaraokeFrame, page ? PageKaraokeRate : RowKaraokeRate); }
         MusicIndicator.Visibility = !_expanded && !IsIconHidden && EffectiveStyle == CompactStyle.Line && Settings.MusicIndicatorProgress && track.State != MediaState.Stopped && track.HasTimeline ? Visibility.Visible : Visibility.Collapsed;
@@ -1482,7 +1508,7 @@ public partial class MainWindow
     private static readonly Func<MemoryPlan, int> PageKaraokeRate = static plan => plan.PageKaraokeFrames, RowKaraokeRate = static plan => plan.RowKaraokeFrames;
     private bool KaraokeFrame(double now)
     {
-        if (_mediaTrack is not { } track || track.State != MediaState.Playing || !Animates || !MusicPresentationVisible) return false;
+        if (_mediaTrack is not { } track || !track.Advancing || !Animates || !MusicPresentationVisible) return false;
         if (_seekPreviewAt is not null) return false;
         bool page = _expanded && IsMusicPage;
         var target = page ? _lyricCurrent : (_karaokeCompact ? _compactMarquee : null);

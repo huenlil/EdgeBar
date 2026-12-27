@@ -98,7 +98,7 @@ public sealed partial record Lyrics(IReadOnlyList<LyricLine> Lines, bool Synced,
         if (!CanSynchronize(track)) return (null, default);
         double seconds = position.TotalSeconds + (track.IsAppleMusic ? AppleLead : 0);
         var (words, sweep) = Karaoke(seconds, hold, simulate, track.Duration.TotalSeconds);
-        return (words, track.State == MediaState.Playing ? sweep : sweep with { Rate = 0 });
+        return (words, track.Advancing ? sweep : sweep with { Rate = 0 });
     }
     private readonly Dictionary<int, IReadOnlyList<LyricWord>> _simulatedWords = new();
     private (IReadOnlyList<LyricWord>? Words, LyricSweep Sweep) SimulatedKaraoke(double seconds, double duration, LyricHold? hold)
