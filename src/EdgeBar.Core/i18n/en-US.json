@@ -2883,6 +2883,8 @@
   "settingswindow.panel_theme": "Panel theme",
   "settingswindow.part_under_pointer": "Part under pointer",
   "settingswindow.pass_through": "Pass-through",
+  "settingswindow.pixel_shift": "Pixel shift",
+  "settingswindow.pixel_shift_help": "Moves the collapsed panel by 1 pixel every 2 minutes to lower the risk of OLED burn-in.",
   "settingswindow.planner": "planner",
   "settingswindow.pointer": "Pointer",
   "settingswindow.project": "Project",

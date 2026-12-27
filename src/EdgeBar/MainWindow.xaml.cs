@@ -520,11 +520,13 @@ public partial class MainWindow : Window
         double full = _fullFrameWidth > 0 ? _fullFrameWidth : FrameWidth;
         _windowOffset = Math.Clamp(centre - full / 2, 0, Math.Max(0, MonitorBoundsDip.Width - full));
         var place = _frame.ToScreen(new DipRect(_windowOffset, 0, FrameWidth, FrameHeight));
+        _shift = WantedShift(out _);
         if (PresentationSource.FromVisual(this) is not null && VisualTreeHelper.GetDpi(this).DpiScaleX is var old && old != scale)
-            WindowsHost.MoveTo(this, (int)Math.Round(bounds.Left + place.X * scale), (int)Math.Round(bounds.Top + place.Y * scale));
+            WindowsHost.MoveTo(this, (int)Math.Round(bounds.Left + place.X * scale + WindowShift.X), (int)Math.Round(bounds.Top + place.Y * scale + WindowShift.Y));
         double current = PresentationSource.FromVisual(this) is null ? scale : VisualTreeHelper.GetDpi(this).DpiScaleX;
-        Left = bounds.Left / current + place.X;
-        Top = bounds.Top / current + place.Y;
+        var unshifted = (bounds.Left / current + place.X, bounds.Top / current + place.Y, current);
+        _unshifted = unshifted;
+        MoveToShift(unshifted);
     }
     private void UpdateCollapsedGeometry()
     {
@@ -960,6 +962,7 @@ public partial class MainWindow : Window
         bool wasExpanded = _expanded;
         if (expanded != _host.Open) _host.Front(expanded);
         _expanded = expanded;
+        if (expanded) FollowPixelShift(); else if (wasExpanded) _app.PixelShiftSoon();
         SyncMusicWash();
         SyncGlassSurface();
         UpdateMotion();
@@ -994,6 +997,7 @@ public partial class MainWindow : Window
     private bool LayoutExpansion(bool expanded, bool wasExpanded, bool instant, bool keyboard)
     {
         Collapsed = CollapsedNow();
+        if (!expanded) KeepShiftInRange();
         var shape = Collapsed;
         var style = shape.Style;
         bool line = style == CompactStyle.Line && !IsIconHidden, indicator = !expanded && line;
@@ -1202,7 +1206,8 @@ public partial class MainWindow : Window
             if (_dockFan is not { IsVisible: true }) OpenDockQuickMenu(dockAnchor, fromHotkey: false);
             return;
         }
-        if (Settings.ExpandAtPointer && PresentationSource.FromVisual(Stage) is not null) _openCentre = Stage.PointFromScreen(WindowsHost.Cursor()).X + _windowOffset;
+        if (Settings.ExpandAtPointer && PresentationSource.FromVisual(Stage) is not null)
+            _openCentre = Stage.PointFromScreen(WindowsHost.Cursor()).X + _windowOffset + (_pixelsPerDip > 0 ? _shift.X / _pixelsPerDip : 0);
         HideHoverFrame();
 #if ENABLE_CLIPBOARD
         if (!_expanded && DragArriving) { OpenForDrag(); return; }

@@ -2883,6 +2883,8 @@
   "settingswindow.panel_theme": "面板主题",
   "settingswindow.part_under_pointer": "鼠标所在的区段",
   "settingswindow.pass_through": "开启鼠标穿透",
+  "settingswindow.pixel_shift": "像素位移",
+  "settingswindow.pixel_shift_help": "收起的面板每 2 分钟移动 1 个像素，降低 OLED 烧屏风险。",
   "settingswindow.planner": "计划",
   "settingswindow.pointer": "跟随鼠标",
   "settingswindow.project": "项目信息",

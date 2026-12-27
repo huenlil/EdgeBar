@@ -648,7 +648,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
             switch(_page)
             {
                 case 0:s.LaunchAtStartup=false;s.ShowTrayIcon=defaults.ShowTrayIcon;s.MemoryMode=defaults.MemoryMode;s.Theme=defaults.Theme;s.Language=Loc.TraditionalChinese;s.OpenDelay=defaults.OpenDelay;s.ClickToExpand=defaults.ClickToExpand;s.CloseDelay=defaults.CloseDelay;s.Animations=defaults.Animations;s.AnimationDuration=defaults.AnimationDuration;s.AlwaysOnTop=defaults.AlwaysOnTop;s.ForceTopmost=defaults.ForceTopmost;s.Maximized=defaults.Maximized;s.Borderless=defaults.Borderless;s.Exclusive=defaults.Exclusive;s.Occupied=defaults.Occupied;s.FullscreenRules=[];s.PanelScale=defaults.PanelScale;s.CompactSurfaceTransparency=defaults.CompactSurfaceTransparency;s.ExpandedSurfaceTransparency=defaults.ExpandedSurfaceTransparency;s.CompactRimTransparency=defaults.CompactRimTransparency;s.ExpandedRimTransparency=defaults.ExpandedRimTransparency;s.CompactContentTransparency=defaults.CompactContentTransparency;s.ExpandedContentTransparency=defaults.ExpandedContentTransparency;s.UiFont=defaults.UiFont;s.SettingsFollowsFont=defaults.SettingsFollowsFont;
-                    s.ClickThrough=defaults.ClickThrough;s.ClickThroughPanel=defaults.ClickThroughPanel;s.ClickThroughKeyboard=defaults.ClickThroughKeyboard;s.WindowCapture=defaults.WindowCapture;break;
+                    s.ClickThrough=defaults.ClickThrough;s.ClickThroughPanel=defaults.ClickThroughPanel;s.ClickThroughKeyboard=defaults.ClickThroughKeyboard;s.WindowCapture=defaults.WindowCapture;s.PixelShift=defaults.PixelShift;break;
                 case HotkeysPage:foreach(var kind in Enum.GetValues<HotkeyKind>())s.SetHotkey(kind,defaults.Hotkey(kind));break;
                 case 1:s.Style=defaults.Style;s.LineOpens=defaults.LineOpens;s.NotchSummary=defaults.NotchSummary;s.NotchMusic=defaults.NotchMusic;s.CapsuleSummary=defaults.CapsuleSummary;s.CapsuleMusic=defaults.CapsuleMusic;s.MusicIndicatorProgress=defaults.MusicIndicatorProgress;
                     s.QuotaRingNames=defaults.QuotaRingNames;s.QuotaRingLabels=defaults.QuotaRingLabels;s.QuotaRingFigures=defaults.QuotaRingFigures;s.QuotaRingResets=defaults.QuotaRingResets;
@@ -733,7 +733,9 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
                 Loc.S("settingswindow.applies_when_a_window_is_moved")),
             Toggle(Loc.S("settingswindow.also_check_windows_behind"), S.BackgroundWindows, value => Change(s => s.BackgroundWindows = value, PanelRefresh.None),
                 help: Loc.S("settingswindow.when_on_a_window_behind_the")),
-            ExceptionsRow()
+            ExceptionsRow(),
+            Toggle(Loc.S("settingswindow.pixel_shift"), S.PixelShift, value => Change(s => s.PixelShift = value, PanelRefresh.None),
+                help: Loc.S("settingswindow.pixel_shift_help"))
         })
         {
             rules.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });

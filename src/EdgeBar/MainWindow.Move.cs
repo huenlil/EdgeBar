@@ -123,6 +123,7 @@ public partial class MainWindow
         _moveArmed = true; RowLayer.Check(this); _movePressed = false; _moveAway = 0; _moveStyle = EffectiveStyle;
         if (_noticeWindow?.Item is { } shown) { _noticeWindow.HandOver(); ShowAfterBoot(shown); }
         else if (NoticeCovering) _noticeWindow?.Abort();
+        FollowPixelShift();
         _hover.Stop(); _pointerInside = false;
         SetHoverEdge(ResizeEdges.None);
         _grips.Cursor = Cursors.SizeAll;

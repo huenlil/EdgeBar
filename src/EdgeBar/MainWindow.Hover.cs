@@ -13,7 +13,7 @@ public partial class MainWindow
     private Rect CompactHoverScreenRect()
     {
         if (PresentationSource.FromVisual(Stage) is null) return Rect.Empty;
-        var zone = HoverZoneOnStage();
+        var zone = HoverZoneOnStage(shifted: true);
         return new Rect(Stage.PointToScreen(new Point(zone.Left, zone.Top)), Stage.PointToScreen(new Point(zone.Right, zone.Bottom)));
     }
 
@@ -21,7 +21,8 @@ public partial class MainWindow
     {
         if (expanded) return (0, 0, double.NaN, double.NaN);
         var zone = HoverZoneOnStage();
-        return (zone.Top, zone.Height, zone.Left, zone.Width);
+        double beyond = Collapsed.Style == CompactStyle.Line && !IsIconHidden ? Collapsed.Surface.Height + PixelShift.Reach : 0;
+        return (zone.Top - beyond, zone.Height + beyond, zone.Left, zone.Width);
     }
 
     private ((double Top, double Height, double Left, double Width) Box, bool Stretch) PlaceHoverStrip(bool expanded, bool indicator)
@@ -39,9 +40,11 @@ public partial class MainWindow
     internal DipRect CompactHoverZone => IsIconHidden ? Collapsed.Surface : CollapsedHover.Zone(Collapsed.Style, Collapsed.Surface,
         Collapsed.Style == CompactStyle.Capsule && _frame.Edge != ScreenEdge.Top ? 0 : WorkDip.Y);
 
-    private Rect HoverZoneOnStage()
+    private Rect HoverZoneOnStage(bool shifted = false)
     {
         var zone = CompactHoverZone;
+        if (shifted && _shift != (0, 0) && _pixelsPerDip > 0)
+            zone = PixelShift.HoverZone(zone, Collapsed.Surface, MonitorBoundsDip.Width, _shift.X / _pixelsPerDip, _shift.Y / _pixelsPerDip);
         double dot = Math.Max(0, LineDotReach - CollapsedHover.LinePadX);
         return new Rect(zone.X - _windowOffset, zone.Y, Math.Max(0, zone.Width + dot), Math.Max(0, zone.Height));
     }
@@ -78,7 +81,7 @@ public partial class MainWindow
         double reach = Math.Max(MinApproach, IslandShadow.ShadowReach);
         var area = SurfaceOnStage();
         area.Inflate(reach, reach);
-        area.Union(HoverZoneOnStage());
+        area.Union(HoverZoneOnStage(shifted: true));
         return area;
     }
 

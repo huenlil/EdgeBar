@@ -133,6 +133,7 @@ try
     UsageTrendTests.Run(Check);
     FullscreenRuleTests.Run(Check);
     IndicatorCapsuleTests.Run(Check);
+    PixelShiftTests.Run(Check);
     LanguageTests.Run(root, Check);
     await ConfiguredProviderTests.Run(Check);
     await ClaudeRateLimitTests.Run(root, Check);

@@ -586,6 +586,7 @@ public sealed class AppSettings
     public bool AlwaysOnTop { get; set; } = true;
     public bool ForceTopmost { get; set; }
     public bool WindowCapture { get; set; }
+    public bool PixelShift { get; set; }
     public WindowBehavior Maximized { get; set; } = WindowBehavior.Line;
     public WindowBehavior Borderless { get; set; } = WindowBehavior.Hide;
     public WindowBehavior Exclusive { get; set; } = WindowBehavior.Hide;

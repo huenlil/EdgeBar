@@ -51,7 +51,7 @@ public static class Profiles
         nameof(AppSettings.Page3Hotkey), nameof(AppSettings.Page4Hotkey), nameof(AppSettings.Page5Hotkey), nameof(AppSettings.Page6Hotkey),
         nameof(AppSettings.Page7Hotkey), nameof(AppSettings.Page8Hotkey), nameof(AppSettings.Page9Hotkey), nameof(AppSettings.Page10Hotkey),
         nameof(AppSettings.RefreshHotkey), nameof(AppSettings.CycleStyleHotkey), nameof(AppSettings.LineStyleHotkey), nameof(AppSettings.NextProfileHotkey), nameof(AppSettings.HoldClickThroughHotkey), nameof(AppSettings.ReleaseMemoryHotkey),
-        nameof(AppSettings.ClickThrough), nameof(AppSettings.ClickThroughByRule), nameof(AppSettings.ClickThroughPanel), nameof(AppSettings.ClickThroughKeyboard),
+        nameof(AppSettings.PixelShift), nameof(AppSettings.ClickThrough), nameof(AppSettings.ClickThroughByRule), nameof(AppSettings.ClickThroughPanel), nameof(AppSettings.ClickThroughKeyboard),
         nameof(AppSettings.AppleMusicFullControl), nameof(AppSettings.IgnoredMediaApps),
         nameof(AppSettings.Display), nameof(AppSettings.DisplayMonitors),
         nameof(AppSettings.WeatherCities), nameof(AppSettings.WeatherSelected), nameof(AppSettings.Weather),

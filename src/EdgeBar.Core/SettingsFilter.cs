@@ -93,7 +93,7 @@ public static class SettingsFilter
         new(1, "基础设置", "Basics", "收起外观", "Collapsed view", "快捷操作", "Shortcuts", "收起 快捷"),
         new(1, "基础设置", "Basics", "收起外观", "Collapsed view", "收起样式", "Collapsed style", "刘海 胶囊 指示条 notch capsule indicator 尺寸 位置 size position 展开方式 expand hover click 悬停 点击 配额 quota"),
         new(1, "基础设置", "Basics", "收起外观", "Collapsed view", "悬停与动画", "Hover and animation", "动画 帧率 延迟 过渡 hover animation delay fps transition"),
-        new(1, "基础设置", "Basics", "收起外观", "Collapsed view", "窗口行为", "Window behavior", "全屏 游戏 无边框 fullscreen game borderless 穿透 pass-through 隐藏 hide 例外 exceptions 置顶 topmost"),
+        new(1, "基础设置", "Basics", "收起外观", "Collapsed view", "窗口行为", "Window behavior", "全屏 游戏 无边框 fullscreen game borderless 穿透 pass-through 隐藏 hide 例外 exceptions 置顶 topmost 像素位移 pixel shift oled 防烧屏 防燒屏"),
         new(1, "基础设置", "Basics", "收起外观", "Collapsed view", "兼容性", "Compatibility", "允许窗口捕获 allow window capture 截图 录屏 capture screenshot obs"),
 
         new(2, "基础设置", "Basics", "展开外观", "Expanded view", "显示的页面", "Pages shown", "页面顺序 宽度 高度 page order width height usage music monitor weather devices notices agenda planner"),

@@ -61,5 +61,6 @@ public partial class MainWindow
     {
         if (_lineDot is null) return;
         _lineDot.Visibility = LineDotWanted ? Visibility.Visible : Visibility.Collapsed;
+        KeepShiftInRange();
     }
 }

@@ -410,7 +410,7 @@ internal sealed partial class IslandNotice : Window
     {
         if (_shape?.Style != CompactStyle.Capsule || point.Y >= _restIsland.Top) return false;
         var zone = _panel.CompactHoverZone;
-        if (zone.Y >= _shape.Surface.Y || point.Y < zone.Y - _stageRect.Y) return false;
+        if (zone.Y >= _shape.Surface.Y || point.Y < zone.Y - _stageRect.Y - _panel.ShiftAway) return false;
         var body = _part ?? (_reboundUsed ? ReboundRect(LiveReboundWidth()) : _island);
         return point.X >= body.Left && point.X < body.Right;
     }
@@ -456,7 +456,7 @@ internal sealed partial class IslandNotice : Window
     private Point CursorInStage()
     {
         var (bounds, _, scale) = WindowsHost.MonitorScreen(_panel.HotkeyMonitor) ?? WindowsHost.PrimaryScreen();
-        var cursor = WindowsHost.Cursor();
+        var cursor = WindowsHost.Cursor() - _panel.ShiftPixels;
         var framed = _frame.FromScreen(new DipRect((cursor.X - bounds.Left) / scale, (cursor.Y - bounds.Top) / scale, 0, 0));
         return new Point(framed.X - _stageRect.X, framed.Y - _stageRect.Y);
     }
@@ -569,6 +569,7 @@ internal sealed partial class IslandNotice : Window
         if (_panel.Island is { } drawn && scale > 0 && PresentationSource.FromVisual(drawn) is not null && drawn.ActualWidth > 0 && drawn.ActualHeight > 0)
         {
             var pixels = new Rect(drawn.PointToScreen(new Point(0, 0)), drawn.PointToScreen(new Point(drawn.ActualWidth, drawn.ActualHeight)));
+            pixels.Offset(-_panel.ShiftPixels);
             var framed = _frame.FromScreen(new DipRect((pixels.X - bounds.Left) / scale, (pixels.Y - bounds.Top) / scale, pixels.Width / scale, pixels.Height / scale));
             var shown = new Rect(framed.X, framed.Y, framed.Width, framed.Height);
             double near = 1.5 / scale;
@@ -597,6 +598,8 @@ internal sealed partial class IslandNotice : Window
     private static bool Mirrors(EdgeFrame frame) { var m = frame.Matrix; return m.M11 * m.M22 - m.M12 * m.M21 < 0; }
     private static readonly Transform FlipY = Freeze(new ScaleTransform(1, -1));
 
+    internal void FollowPixelShift() { if (IsVisible && _stageRect.Width > 0 && _stageRect.Height > 0) Place(); }
+
     private void Place()
     {
         var (bounds, _, scale) = WindowsHost.MonitorScreen(_panel.HotkeyMonitor) ?? WindowsHost.PrimaryScreen();
@@ -607,7 +610,8 @@ internal sealed partial class IslandNotice : Window
         var onScreen = _frame.ToScreen(new DipRect(_stageRect.X, _stageRect.Y, _stageRect.Width, _stageRect.Height));
         if (!(Math.Abs(Width - onScreen.Width) <= 1e-4)) Width = onScreen.Width;
         if (!(Math.Abs(Height - onScreen.Height) <= 1e-4)) Height = onScreen.Height;
-        int x = (int)Math.Round(bounds.Left + onScreen.X * scale), y = (int)Math.Round(bounds.Top + onScreen.Y * scale);
+        var shift = _panel.ShiftPixels;
+        int x = (int)(Math.Round(bounds.Left + onScreen.X * scale) + shift.X), y = (int)(Math.Round(bounds.Top + onScreen.Y * scale) + shift.Y);
         if (PresentationSource.FromVisual(this) is not null && VisualTreeHelper.GetDpi(this).DpiScaleX is var current && Math.Abs(current - scale) > .001)
             WindowsHost.MoveTo(this, x, y);
         double dpi = PresentationSource.FromVisual(this) is null ? scale : VisualTreeHelper.GetDpi(this).DpiScaleX;

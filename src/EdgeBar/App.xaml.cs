@@ -190,6 +190,8 @@ public partial class App : Application
             DisplayPower.Changed += OnUnseenChanged;
             DisplayPower.Changed += UpdateRuleTimerForDisplay;
             DisplayPower.Changed += UpdateDisplayPowerForPanels;
+            DisplayPower.Changed += SchedulePixelShift;
+            SchedulePixelShift();
             InstallMemorySessionWatch();
 #if MEM_BENCH
             MemBench.Install(this);
@@ -376,6 +378,7 @@ public partial class App : Application
         else if (refresh == PanelRefresh.ClickThrough) foreach (var panel in Panels.ToList()) panel.ClickThroughChanged();
         else if (refresh != PanelRefresh.None)
             foreach (var panel in Panels.ToList()) panel.RefreshPageSettings(refresh);
+        SchedulePixelShift();
         Notices.ApplySettings();
         Mail.ApplySettings();
         Agenda.ApplySettings();

@@ -2883,6 +2883,8 @@
   "settingswindow.panel_theme": "面板主題",
   "settingswindow.part_under_pointer": "滑鼠所在的區段",
   "settingswindow.pass_through": "開啟滑鼠穿透",
+  "settingswindow.pixel_shift": "像素位移",
+  "settingswindow.pixel_shift_help": "收合的面板每 2 分鐘移動 1 個像素，降低 OLED 螢幕烙印風險。",
   "settingswindow.planner": "行事曆",
   "settingswindow.pointer": "跟隨滑鼠",
   "settingswindow.project": "項目資訊",

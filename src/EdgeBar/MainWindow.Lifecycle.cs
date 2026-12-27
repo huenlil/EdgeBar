@@ -58,6 +58,8 @@ public partial class MainWindow
         if (_expanded || IsSuppressed || !CanAnimateLifecycle) { SetImmediate(HoverZone, OpacityProperty, 1d); return; }
         SetImmediate(HoverZone, OpacityProperty, 0d);
         _bootWaiting = true;
+        FollowPixelShift();
+        _app.PixelShiftSoon();
         int boot = ++_boot;
         var wait = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher) { Interval = TimeSpan.FromMilliseconds(BootWait) };
         void Start() { wait.Stop(); if (boot == _boot) BeginBoot(); }
@@ -148,6 +150,7 @@ public partial class MainWindow
         CancelCompactFade(restoreContent: true);
         _hover.Stop(); _leave.Stop(); _pointerInside = false; _cursorInCompact = false;
         _poweringOff = true; _whenGone = gone; Island.SettledClip = false;
+        FollowPixelShift();
         UpdateGrips();
         ResetDotPose();
         var shape = Collapsed;
