@@ -131,9 +131,12 @@ public sealed class WindowsHost : IDisposable
     {
         if (HoldContext?.Invoke() == true) { WatchOrder(_window()); return; }
         var taken = _taken;
+        var takenKind = _takenKind;
         var context = DetectNow();
         _taken = null;
-        var change = ScreenPolicy.WhatChanged(context, _resolvedName, _resolvedPath, Current, _raisedName, _raisedPath, taken);
+        _takenKind = null;
+        var change = ScreenPolicy.WhatChanged(context, _resolvedName, _resolvedPath, Current, _raisedName, _raisedPath, taken,
+            _backgroundKind, _raisedKind, takenKind);
         if (change == ScreenPolicy.ForegroundChange.None) { WatchOrder(_window()); return; }
         var previous = (_raisedName, _raisedPath, _raisedKind);
         Current = context; _raisedName = _resolvedName; _raisedPath = _resolvedPath; _raisedKind = _backgroundKind;
@@ -391,9 +394,11 @@ public sealed class WindowsHost : IDisposable
         (_resolvedName, _resolvedPath) = context == ScreenContext.BackgroundFullscreen
             ? (_backgroundName, _backgroundPath) : (_appName, _appPath);
         _taken = context;
+        _takenKind = _backgroundKind;
         return context;
     }
     private ScreenContext? _taken;
+    private ScreenContext? _takenKind;
     public static IntPtr PrimaryMonitor() => MonitorFromPoint(new POINT(), 1);
     public static (Rect Bounds, Rect Work, double Scale) PrimaryScreen() => Screen(PrimaryMonitor());
     public static (Rect Bounds, Rect Work, double Scale)? MonitorScreen(IntPtr monitor)
@@ -519,12 +524,8 @@ public sealed class WindowsHost : IDisposable
         Describe(foreground, pid, out _appName, out _appPath);
         if (SHQueryUserNotificationState(out var state) == 0 && state == 3) return ScreenContext.Exclusive;
         var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
-        GetMonitorInfo(monitor, ref info);
-        if (DwmGetWindowAttribute(foreground, 9, out RECT rect, Marshal.SizeOf<RECT>()) != 0) GetWindowRect(foreground, out rect);
-        var style = GetWindowLongPtr(foreground, -16).ToInt64();
-        bool caption = (style & 0x00C00000) != 0;
-        bool covers = rect.Left <= info.Monitor.Left + 2 && rect.Top <= info.Monitor.Top + 2 && rect.Right >= info.Monitor.Right - 2 && rect.Bottom >= info.Monitor.Bottom - 2;
-        var context = ScreenPolicy.Classify(false, covers, caption, IsZoomed(foreground));
+        if (!GetMonitorInfo(monitor, ref info)) return ScreenContext.Desktop;
+        var context = ClassifyWindow(foreground, ref info);
         if (context != ScreenContext.Desktop) return context;
         return area is { } own && Occupies(foreground, own) ? ScreenContext.Occupied : Desktop();
     }
@@ -551,6 +552,18 @@ public sealed class WindowsHost : IDisposable
         }
         return false;
     }
+    private static ScreenContext ClassifyWindow(IntPtr window, ref MONITORINFO info)
+    {
+        if ((DwmGetWindowAttribute(window, 9, out RECT rect, Marshal.SizeOf<RECT>()) != 0 || rect.Right <= rect.Left || rect.Bottom <= rect.Top)
+            && !GetWindowRect(window, out rect))
+            return ScreenContext.Desktop;
+        if (rect.Right <= rect.Left || rect.Bottom <= rect.Top) return ScreenContext.Desktop;
+        var style = GetWindowLongPtr(window, -16).ToInt64();
+        bool caption = ScreenPolicy.HasCaption(style);
+        bool covers = ScreenPolicy.CoversMonitor(rect.Left, rect.Top, rect.Right, rect.Bottom,
+            info.Monitor.Left, info.Monitor.Top, info.Monitor.Right, info.Monitor.Bottom);
+        return ScreenPolicy.Classify(false, covers, caption, IsZoomed(window));
+    }
     private static (IntPtr Window, ScreenContext Kind) BackgroundFilled(IntPtr monitor, IntPtr foreground)
     {
         var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
@@ -561,24 +574,17 @@ public sealed class WindowsHost : IDisposable
         {
             if (window == foreground) return true;
             if (!IsWindowVisible(window) || IsIconic(window)) return true;
-            if ((GetWindowLongPtr(window, -20).ToInt64() & 0x00000080) != 0) return true;
+            var exStyle = GetWindowLongPtr(window, -20).ToInt64();
+            bool zeroAlpha = (exStyle & 0x00080000L) != 0
+                && GetLayeredWindowAttributes(window, out uint _, out byte alpha, out uint flags)
+                && (flags & 0x2) != 0 && alpha == 0;
+            if (ScreenPolicy.IgnoresBackground(exStyle, zeroAlpha)) return true;
             if (MonitorFromWindow(window, 2) != monitor) return true;
-            bool zoomed = IsZoomed(window);
-            ScreenContext matchedKind;
-            if (zoomed) matchedKind = ScreenContext.Maximized;
-            else
-            {
-                bool caption = (GetWindowLongPtr(window, -16).ToInt64() & 0x00C00000) != 0;
-                if (caption) return true;
-                if (DwmGetWindowAttribute(window, 9, out RECT rect, Marshal.SizeOf<RECT>()) != 0) GetWindowRect(window, out rect);
-                bool coversMonitor = rect.Left <= info.Monitor.Left + 2 && rect.Top <= info.Monitor.Top + 2
-                                  && rect.Right >= info.Monitor.Right - 2 && rect.Bottom >= info.Monitor.Bottom - 2;
-                if (!coversMonitor) return true;
-                matchedKind = ScreenContext.Borderless;
-            }
             if (DwmGetWindowAttribute(window, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
             GetWindowThreadProcessId(window, out var pid);
             if (pid == Environment.ProcessId || IsShell(window)) return true;
+            var matchedKind = ClassifyWindow(window, ref info);
+            if (matchedKind == ScreenContext.Desktop) return true;
             found = window;
             kind = matchedKind;
             return false;
@@ -665,4 +671,5 @@ public sealed class WindowsHost : IDisposable
     [DllImport("user32", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
     [DllImport("user32", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
     [DllImport("user32")] private static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
+    [DllImport("user32")] private static extern bool GetLayeredWindowAttributes(IntPtr window, out uint colorKey, out byte alpha, out uint flags);
     [DllImport("user32")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);}

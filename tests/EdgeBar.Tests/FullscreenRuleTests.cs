@@ -110,5 +110,42 @@ internal static class FullscreenRuleTests
             && through.Behavior(ScreenContext.Occupied) == WindowBehavior.PassThrough && through.Behavior(ScreenContext.Desktop) == WindowBehavior.Normal
             && !new AppSettings { Style = CompactStyle.Notch, Maximized = WindowBehavior.PassThrough, Borderless = WindowBehavior.PassThrough,
                 Exclusive = WindowBehavior.PassThrough, Occupied = WindowBehavior.PassThrough }.IndicatorMayShow);
+
+        check("HasCaption requires both WS_BORDER and WS_DLGFRAME bits",
+            ScreenPolicy.HasCaption(0x00C00000L)
+            && !ScreenPolicy.HasCaption(0x00800000L)
+            && !ScreenPolicy.HasCaption(0x00400000L)
+            && !ScreenPolicy.HasCaption(0x80000000L));
+
+        check("CoversMonitor honors 2px tolerance and rejects work area or empty/inverted rects",
+            ScreenPolicy.CoversMonitor(0, 0, 1920, 1080, 0, 0, 1920, 1080)
+            && ScreenPolicy.CoversMonitor(2, 2, 1918, 1078, 0, 0, 1920, 1080)
+            && !ScreenPolicy.CoversMonitor(0, 0, 1920, 1032, 0, 0, 1920, 1080)
+            && !ScreenPolicy.CoversMonitor(0, 0, 0, 0, 0, 0, 0, 0)
+            && !ScreenPolicy.CoversMonitor(100, 100, 50, 50, 0, 0, 1920, 1080));
+
+        check("IgnoresBackground filters tool windows, transparent windows, and zero-alpha layered windows",
+            ScreenPolicy.IgnoresBackground(0x80L, false)
+            && ScreenPolicy.IgnoresBackground(0x20L, false)
+            && ScreenPolicy.IgnoresBackground(0x00080000L, true)
+            && !ScreenPolicy.IgnoresBackground(0x00080000L, false)
+            && !ScreenPolicy.IgnoresBackground(0L, false));
+
+        check("Classify matches zoomed borderless, captioned borderless, and captioned maximized consistently",
+            ScreenPolicy.Classify(false, true, false, true) == ScreenContext.Borderless
+            && ScreenPolicy.Classify(false, true, true, false) == ScreenContext.Borderless
+            && ScreenPolicy.Classify(false, true, true, true) == ScreenContext.Maximized);
+
+        check("WhatChanged detects BackgroundKind changes within BackgroundFullscreen",
+            ScreenPolicy.WhatChanged(ScreenContext.BackgroundFullscreen, "chrome", "p", ScreenContext.BackgroundFullscreen, "chrome", "p",
+                null, ScreenContext.Borderless, ScreenContext.Maximized) == ScreenPolicy.ForegroundChange.Context
+            && ScreenPolicy.WhatChanged(ScreenContext.BackgroundFullscreen, "chrome", "p", ScreenContext.BackgroundFullscreen, "chrome", "p",
+                null, ScreenContext.Maximized, ScreenContext.Borderless) == ScreenPolicy.ForegroundChange.Context
+            && ScreenPolicy.WhatChanged(ScreenContext.BackgroundFullscreen, "chrome", "p", ScreenContext.BackgroundFullscreen, "chrome", "p",
+                null, ScreenContext.Maximized, ScreenContext.Maximized, ScreenContext.Borderless) == ScreenPolicy.ForegroundChange.Context
+            && ScreenPolicy.WhatChanged(ScreenContext.BackgroundFullscreen, "chrome", "p", ScreenContext.BackgroundFullscreen, "chrome", "p",
+                null, ScreenContext.Borderless, ScreenContext.Borderless, ScreenContext.Borderless) == ScreenPolicy.ForegroundChange.None
+            && ScreenPolicy.WhatChanged(ScreenContext.BackgroundFullscreen, "firefox", "p", ScreenContext.BackgroundFullscreen, "chrome", "p",
+                null, ScreenContext.Borderless, ScreenContext.Borderless, ScreenContext.Borderless) == ScreenPolicy.ForegroundChange.App);
     }
 }

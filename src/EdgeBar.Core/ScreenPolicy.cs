@@ -5,10 +5,24 @@ public static class ScreenPolicy
     public enum ForegroundChange { None, Context, App }
 
     public static ForegroundChange WhatChanged(ScreenContext context, string appName, string appPath,
-        ScreenContext previousContext, string previousName, string previousPath, ScreenContext? taken = null)
-        => context != previousContext || taken is { } own && own != context ? ForegroundChange.Context
+        ScreenContext previousContext, string previousName, string previousPath, ScreenContext? taken = null,
+        ScreenContext backgroundKind = ScreenContext.Desktop, ScreenContext previousBackgroundKind = ScreenContext.Desktop,
+        ScreenContext? takenBackgroundKind = null)
+        => context != previousContext || taken is { } own && own != context
+           || context == ScreenContext.BackgroundFullscreen && (backgroundKind != previousBackgroundKind || takenBackgroundKind is { } ownKind && ownKind != backgroundKind)
+            ? ForegroundChange.Context
          : appName != previousName || appPath != previousPath ? ForegroundChange.App
          : ForegroundChange.None;
+
+    public static bool HasCaption(long style) => (style & 0x00C00000L) == 0x00C00000L;
+
+    public static bool CoversMonitor(int left, int top, int right, int bottom, int monLeft, int monTop, int monRight, int monBottom)
+        => right > left && bottom > top
+        && left <= monLeft + 2 && top <= monTop + 2
+        && right >= monRight - 2 && bottom >= monBottom - 2;
+
+    public static bool IgnoresBackground(long exStyle, bool layeredZeroAlpha)
+        => (exStyle & 0xA0L) != 0 || layeredZeroAlpha;
 
     public static ScreenContext Classify(bool exclusive, bool coversMonitor, bool hasCaption, bool maximized)
     {
