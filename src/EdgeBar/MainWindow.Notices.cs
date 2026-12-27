@@ -35,7 +35,7 @@ public partial class MainWindow
     private readonly List<(Notice Notice, int Revision, NoticeRowKey Key, string Time, FrameworkElement Row, Action<bool> Select, Action<DateTimeOffset> Retime)> _pageRows = [];
     private string _pageKey = "";
     private (AppSettings? Settings, int Theme, double Width, double Height) _noticeLayout;
-    private FrameworkElement? _pageEmpty;
+    private NoticeEmptyPanel? _pageEmpty;
     private bool _noticeResizeSaved;
 
     internal string NoticeLane => _lead is null ? "main" : "display:" + (Display?.Id ?? "");
@@ -642,13 +642,30 @@ public partial class MainWindow
         if (!_expanded) { _noticesStale = true; return; }
         if (CurrentPage != PanelPage.Notices || _noticesRenderQueued) return;
         _noticesRenderQueued = true;
-        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+        _noticesDrawBy = Environment.TickCount64 + NoticesWaitMost;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, DrawNoticesChange);
+    }
+
+    private const int NoticesWaitMost = 3000;
+    private long _noticesDrawBy;
+    private System.Windows.Threading.DispatcherTimer? _noticesDrawLater;
+    private void DrawNoticesChange()
+    {
+        _noticesDrawLater?.Stop();
+        bool showing = _expanded && CurrentPage == PanelPage.Notices;
+        if (showing && WheelGlide.Busy && Environment.TickCount64 < _noticesDrawBy)
         {
-            bool showing = _expanded && CurrentPage == PanelPage.Notices;
-            if (showing && !_preview) TakeArrivals(_app.Notices);
-            _noticesRenderQueued = false;
-            if (showing && !UpdateNoticeRows()) RenderNotices();
-        });
+            if (_noticesDrawLater is null)
+            {
+                _noticesDrawLater = new(System.Windows.Threading.DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(100) };
+                _noticesDrawLater.Tick += (_, _) => DrawNoticesChange();
+            }
+            _noticesDrawLater.Start();
+            return;
+        }
+        if (showing && !_preview) TakeArrivals(_app.Notices);
+        _noticesRenderQueued = false;
+        if (showing && !UpdateNoticeRows()) RenderNotices();
     }
 
     private string NoticePageKey(NoticeCenter center) => NoticePageKey(center, FocusedNotice(center));
@@ -750,7 +767,6 @@ public partial class MainWindow
         if (!sameSettings || _noticeLayout.Theme != layout.Theme) return false;
         ApplyPageHeader(PanelHeader.ForPanel(ContentCanvas.Height));
         NoticesContent.Margin = PageMargin;
-        if (_pageEmpty is { } empty) empty.MaxWidth = EmptyWidth;
         _noticeLayout = layout;
         RenderNoticeToolbar();
         return true;
@@ -1763,12 +1779,9 @@ public partial class MainWindow
         return button;
     }
 
-    private double EmptyWidth => Math.Max(200, ContentCanvas.Width - 60);
-
-    private FrameworkElement Empty(NoticeCenter center)
+    private NoticeEmptyPanel Empty(NoticeCenter center)
     {
-        var empty = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MaxWidth = EmptyWidth, Margin = new Thickness(0, 0, 0, 14) };
-        var bell = new Grid { Width = 36, Height = 36, HorizontalAlignment = HorizontalAlignment.Center };
+        var bell = new Grid { Width = 36, Height = 36 };
         bell.Children.Add(new Border { CornerRadius = new CornerRadius(10), Background = UI.Brush(UI.Fill) });
         var glyph = new Viewbox
         {
@@ -1776,13 +1789,11 @@ public partial class MainWindow
             Child = new Grid { Width = 16, Height = 16, Children = { new Path { Data = NoticesBell.Data, Stretch = Stretch.None, Stroke = UI.Brush(UI.Secondary), StrokeThickness = 1 } } }
         };
         bell.Children.Add(glyph);
-        empty.Children.Add(bell);
-        var title = UI.Fixed(Loc.S("mainwindow_notices.no_notices_today"), 19, 26, UI.Primary, FontWeights.SemiBold); title.HorizontalAlignment = HorizontalAlignment.Center; title.Margin = new Thickness(0, 16, 0, 0);
-        empty.Children.Add(title);
+        var title = UI.Fixed(Loc.S("mainwindow_notices.no_notices_today"), 19, 26, UI.Primary, FontWeights.SemiBold);
+        var smallTitle = UI.Fixed(Loc.S("mainwindow_notices.no_notices_today"), 16, 22, UI.Primary, FontWeights.SemiBold);
         string where = Collapsed.Style switch { CompactStyle.Notch => Loc.S("mainwindow_notices.the_notch"), CompactStyle.Capsule => Loc.S("mainwindow_notices.the_capsule"), _ => Loc.S("mainwindow_notices.the_indicator") };
         var hint = UI.Line(Loc.S("mainwindow_notices.when_a_notice_arrives_flashes_rest", where), 12.5, UI.Tertiary);
-        hint.TextWrapping = TextWrapping.Wrap; hint.TextAlignment = TextAlignment.Center; hint.Margin = new Thickness(0, 5, 0, 0);
-        empty.Children.Add(hint);
+        hint.TextWrapping = TextWrapping.Wrap; hint.TextAlignment = TextAlignment.Center;
         var (state, color) = center.WindowsState switch
         {
             NoticeSourceState.NeedsAccess => (Loc.S("mainwindow_notices.access_to_windows_notifications_is_not"), PanelTheme.Hex("danger")),
@@ -1791,16 +1802,16 @@ public partial class MainWindow
             _ => (Loc.S("mainwindow_notices.receiving_windows_notifications"), CallColor)
         };
         if (_noticeSyncSaid is { } said) state = said;
-        var status = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 0) };
-        status.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = UI.Brush(color), Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
+        var status = new StackPanel { Orientation = Orientation.Horizontal };
+        status.Children.Add(new Ellipse { Width = 6, Height = 6, Fill = UI.Brush(color), Margin = new Thickness(0, 2, 6, 0), VerticalAlignment = VerticalAlignment.Center });
         status.Children.Add(UI.Fixed(state, 11.5, 16, UI.Tertiary));
-        empty.Children.Add(status);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 18, 0, 0) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         if (center.WindowsState != NoticeSourceState.Off)
             buttons.Children.Add(PillButton(Loc.S("mainwindow_noticeheadtools.sync_windows_notifications"), Loc.S("mainwindow_noticeheadtools.sync_windows_notifications"), () => _ = SyncWindowsNotices()));
         buttons.Children.Add(PillButton(Loc.S("mainwindow_notices.notice_settings"), Loc.S("mainwindow_notices.notice_settings"), () => _app.OpenSettingsPage(SettingsWindow.NoticesSettingsPage)));
-        empty.Children.Add(buttons);
-        return empty;
+        ((FrameworkElement)buttons.Children[^1]).Margin = new Thickness(0);
+        static Viewbox Fitted(FrameworkElement row) => new() { Child = row, StretchDirection = StretchDirection.DownOnly };
+        return new NoticeEmptyPanel(bell, title, smallTitle, hint, Fitted(status), Fitted(buttons));
     }
 
     private const double BinRoom = 19;

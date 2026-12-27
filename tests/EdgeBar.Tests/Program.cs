@@ -23,6 +23,7 @@ try
     NoticeMomentsTests.Run(Check);
     NoticeAgendaTests.Run(Check);
     await NoticeWslOpsTests.Run(Check);
+    NoticeEmptyFitTests.Run(Check);
     NoticeCoreTests.Run(root, Check);
     NoticeLevelTests.Run(root, Check);
     NoticeReboundTests.Run(Check);
