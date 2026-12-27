@@ -19,9 +19,8 @@ internal static unsafe class Direct3D9Block
         _decide = decide;
         try
         {
-            var folder = Path.GetDirectoryName(typeof(System.Windows.Media.Visual).Assembly.Location);
-            if (string.IsNullOrEmpty(folder)) return false;
-            var module = NativeLibrary.Load(Path.Combine(folder, "wpfgfx_cor3.dll"));
+            if (!NativeLibrary.TryLoad("wpfgfx_cor3.dll", typeof(System.Windows.Media.Visual).Assembly, null, out var module))
+                return false;
             return Patch(module);
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or IOException) { return false; }

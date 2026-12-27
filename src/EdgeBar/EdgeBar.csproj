@@ -117,6 +117,9 @@
   <ItemGroup Condition="'$(SensorsSha256)' != ''">
     <AssemblyMetadata Include="SensorsSha256" Value="$(SensorsSha256)" />
   </ItemGroup>
+  <ItemGroup Condition="'$(PublishReadyToRun)' == 'true'">
+    <AssemblyMetadata Include="PublishReadyToRun" Value="true" />
+  </ItemGroup>
 
   <!-- Published builds ship precompiled code and run it as compiled. With tiered compilation the runtime
        recompiles hot methods in the background minutes after launch, which showed as CPU bursts when a

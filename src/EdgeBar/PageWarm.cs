@@ -15,8 +15,14 @@ internal static class PageWarm
     {
         try
         {
-            var path = typeof(PageWarm).Assembly.Location;
-            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+            var assembly = typeof(PageWarm).Assembly;
+            foreach (var meta in assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
+                if (meta.Key == "PublishReadyToRun" && string.Equals(meta.Value, "true", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            var name = assembly.GetName().Name;
+            if (string.IsNullOrEmpty(name)) return false;
+            var path = Path.Combine(AppContext.BaseDirectory, name + ".dll");
+            if (!File.Exists(path)) return false;
             using var stream = File.OpenRead(path);
             using var reader = new PEReader(stream);
             return reader.PEHeaders.CorHeader is { ManagedNativeHeaderDirectory.Size: > 0 };
