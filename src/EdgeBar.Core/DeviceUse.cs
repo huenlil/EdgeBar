@@ -113,6 +113,9 @@ public static class DeviceUses
         return receiver.Select(Of).Where(from => from is not null).Distinct().Count() > 1 ? own : InputFrom.Any;
     }
 
+    public static bool Waits(IReadOnlyCollection<(DeviceKind Kind, bool Answers)> devices)
+        => devices.Any(device => device.Answers) && devices.All(device => Of(device.Kind) is not null);
+
     public static bool Moved(IReadOnlyCollection<int> buttonsBefore, IReadOnlyCollection<int> buttons, IReadOnlyDictionary<int, (long Value, int Bits)> before, IReadOnlyDictionary<int, (long Value, int Bits)> now)
     {
         if (buttonsBefore.Count != buttons.Count || !buttonsBefore.All(buttons.Contains)) return true;

@@ -372,10 +372,11 @@ public static class Dongles
         return reply[7] == 1;
     }
 
-    public static byte[] CompxRequest(byte command)
+    public static byte[] CompxRequest(byte command, params byte[] data)
     {
         var frame = new byte[17];
         frame[0] = 0x08; frame[1] = command;
+        data.CopyTo(frame, 2);
         int sum = 0; for (int i = 0; i < 16; i++) sum += frame[i];
         frame[16] = (byte)(0x55 - sum);
         return frame;
@@ -569,16 +570,21 @@ public static class Dongles
     }
 
     // (MIT): irocks.py (iRocks M31R, measured on both ids in #309; its receiver answers from a cache while the mouse is off,
-    public sealed record CompxSplitModel(int Vendor, int Product, string Name, bool Online, bool Status, int Receiver = -1, bool Data = false);
+    public sealed record CompxSplitModel(int Vendor, int Product, string Name, bool Online, bool Status, int Receiver = -1, bool Data = false, bool Shared = false);
     public static readonly IReadOnlyList<CompxSplitModel> CompxSplit =
     [
         new(0x14A5, 0xC009, "iRocks M31R", Online: true, Status: false), new(0x14A5, 0xC010, "iRocks M31R", Online: false, Status: false, Receiver: 0xC009),
         new(0x260D, 0x1074, "DAREU A950", Online: false, Status: false, Data: true), new(0x260D, 0x1084, "DAREU", Online: false, Status: false, Data: true),
         new(EndgameVendor, 0x1961, "Endgame Gear XM2we", Online: false, Status: true, Data: true),
+        new(AresonVendor, AresonReceiver, "2.4G mouse", Online: false, Status: true, Data: true, Shared: true),
+        new(AresonVendor, AresonCable, "2.4G mouse", Online: false, Status: true, Data: true, Shared: true),
     ];
+    public const int AresonVendor = 0x25A7, AresonReceiver = 0xFA7C, AresonCable = 0xFA7B;
     public static CompxSplitModel? CompxSplitFind(int vendor, int product) => CompxSplit.FirstOrDefault(model => model.Vendor == vendor && model.Product == product);
     public static bool CompxSplitCommand(int usagePage, int usage, int featureLength) => UsagePages.Is(usagePage, 0xFF02) && usage == 0x0002 && featureLength >= 17;
     public static bool CompxSplitReply(int usagePage, int usage, int inputLength) => UsagePages.Is(usagePage, 0xFF01) && usage == 0x0000 && inputLength >= 17;
+    public static bool CompxSplitDeclared(CompxSplitModel model, IReadOnlySet<byte> featureIds, IReadOnlySet<byte> inputIds)
+        => !model.Shared || featureIds.Contains(0x08) && inputIds.Contains(0x09);
     private static bool CompxSplitFrame(byte[] r, byte command)
     {
         if (r.Length < 17 || r[0] is not (0x08 or 0x09) || r[1] != command) return false;
@@ -594,6 +600,25 @@ public static class Dongles
         return new(r[6], r[7] != 0);
     }
     public static bool? CompxSplitOnline(byte[] r) => CompxSplitFrame(r, 0x03) && r[2] == 0 ? r[6] == 1 : null;
+    public static byte[] CompxIdentityRequest() => CompxRequest(0x01, 0x00, 0x00, 0x00, 0x08, 0x4A, 0x2E, 0x45, 0x35);
+    public static string? CompxIdentity(byte[] r) => !CompxSplitFrame(r, 0x01) || r[0] != 0x09 || r[2] != 0 || r[5] != 0x08 ? null
+        : (r[10], r[11]) switch
+        {
+            (0x40, 0x01) => Aj199Name,
+            (0x2A, 0x02) => PanteraProName,
+            _ => ""
+        };
+    private const string Aj199Name = "AJAZZ AJ199", PanteraProName = "Fallen Pantera Pro";
+    private static bool AresonShadowed(DeviceBattery device, IEnumerable<DeviceBattery> devices)
+    {
+        static bool Named(DeviceBattery mouse) => mouse.Name is Aj199Name or PanteraProName;
+        return device.Hardware == Devices.Hardware(AresonVendor, AresonReceiver)
+            && devices.Any(other => other.Hardware == Devices.Hardware(AresonVendor, AresonCable) && !other.Asleep && other.Percent is not null
+                && (other.Name == device.Name || !Named(other) && !Named(device)));
+    }
+    private static bool Ak966Shadowed(DeviceBattery device, IEnumerable<DeviceBattery> devices)
+        => device.Asleep && device.Hardware == Devices.Hardware(AjazzDevices.EvisionVendor, AjazzDevices.Ak966Receiver) && AjazzDevices.IsAk966(device.Name)
+            && devices.Any(other => other.Hardware == Devices.Hardware(AjazzDevices.EvisionVendor, AjazzDevices.Ak966Cable) && !other.Asleep && other.Percent is not null);
 
     public enum F83Exchange { New, Old }
     public sealed record F83Model(int Vendor, int Product, string Name, bool Cable, F83Exchange Exchange = F83Exchange.New, bool Strict = false,
@@ -1068,6 +1093,7 @@ public static class Dongles
     public static bool Shadowed(DeviceBattery device, IEnumerable<DeviceBattery> devices)
     {
         if (device.Hardware is not { } hardware) return false;
+        if (AresonShadowed(device, devices) || Ak966Shadowed(device, devices)) return true;
         if (device.Asleep && Twins.Any(twin => twin.Receiver == hardware && devices.Any(other => !other.Asleep && other.Percent is not null && other.Hardware == twin.Cable)))
             return true;
         if (CableWins.Any(twin => twin.Receiver == hardware && devices.Any(other => !other.Asleep && other.Percent is not null && other.Hardware == twin.Cable)))
@@ -1266,7 +1292,7 @@ public static class Dongles
         if (vendor == Epos.Vendor && Epos.SerialProducts.Any(p => p.Product == product))
             return usagePage == 0x000C && usage == 0x0001 ? Protocol.EposSerial : null;
         if (CompxVerified.Contains((vendor, product, usagePage))) return Protocol.Compx;
-        if (vendor == VgnVendor && usagePage == 0xFF1C && product == 0x5088) return Protocol.Vgn;
+        if (vendor == VgnVendor && usagePage == 0xFF1C && product == 0x5088) return AjazzDevices.IsAk966(productName) ? null : Protocol.Vgn;
         if (vendor == AtkVendor && AtkKeyboard(product) is not null) return usagePage == 0xFF1C && usage == 0x0092 && outputLength >= 64 ? Protocol.Vgn : null;
         if (vendor == EndgameVendor && usagePage == 0xFF01) return Protocol.Endgame;
         if (vendor == VaxeeVendor && usagePage == 0xFF05) return Protocol.Vaxee;

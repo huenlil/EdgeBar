@@ -73,6 +73,9 @@ static class DeviceUseTests
             check("Device use: two keyboards on one receiver count any use", DeviceUses.Among(DeviceKind.Keyboard, [DeviceKind.Keyboard, DeviceKind.Keyboard]) == InputFrom.Any);
             check("Device use: a kind with no use is asked as before", DeviceUses.Of(DeviceKind.Pen) is null && DeviceUses.Among(DeviceKind.Other, [DeviceKind.Mouse]) is null);
         }
+        check("Device use: a receiver waits for a use once a device behind it answered, unless one there has no use",
+            DeviceUses.Waits([(DeviceKind.Keyboard, true)]) && DeviceUses.Waits([(DeviceKind.Mouse, false), (DeviceKind.Keyboard, true)])
+            && !DeviceUses.Waits([(DeviceKind.Keyboard, false)]) && !DeviceUses.Waits([]) && !DeviceUses.Waits([(DeviceKind.Mouse, true), (DeviceKind.Pen, false)]));
         // Game controllers and headsets.
         {
             var book = Book();

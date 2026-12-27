@@ -135,8 +135,32 @@ public static class AjazzDevices
         : new("ajazz.ahub", WayTransport.Output, AhubRequest(0x13), r => AhubBattery(r, receiver: true))
             { TimeoutMs = 800, Gate = AhubRequest(0x14), Gated = AhubAwake };
 
+    public const int EvisionVendor = 0x320F, Ak966Receiver = 0x5088, Ak966Cable = 0x5055, Ak992Receiver = 0x50C3;
+    public static bool IsAk966(string name) => name.Trim().Equals("AJAZZ AK966", StringComparison.OrdinalIgnoreCase);
+    public static bool TakesEvision(HidShape s) => s.Vendor == EvisionVendor && MouseShapes.Collection(s, 0xFF1C, 0x92)
+        && s.InputLength == 64 && s.OutputLength == 64
+        && (s.Product is Ak966Receiver or Ak966Cable && IsAk966(s.Name) || s.Product == Ak992Receiver);
+    public static byte[] EvisionRequest() => BrandFamilies.Frame(64, 0x04, 0x01, 0x00, 0x1A, 0x00);
+    public static BatteryRead? EvisionBattery(byte[] r)
+    {
+        if (r.Length < 10 || r[0] != 0x04 || r[1] != 0x01 || r[2] != 0x00) return null;
+        if (r[3] == 0xFF) return new(null, Asleep: true);
+        return r[3] == 0x1A && r[5] == 0 && r[6] == 0 && r[8] is > 0 and <= 100 && r[9] <= 2 ? new(r[8], r[9] != 0) : null;
+    }
+
+    public const int NearlinkVendor = 0x7768, NearlinkReceiver = 0x642E;
+    public static bool TakesNearlink(HidShape s) => s.Vendor == NearlinkVendor && s.Product == NearlinkReceiver
+        && MouseShapes.Collection(s, 0xFFB2, 0x01) && s.InputLength == 64 && s.OutputLength == 64;
+    public static byte[] NearlinkRequest() => BrandFamilies.Frame(64, 0x06, 0x05);
+    public static BatteryRead? NearlinkBattery(byte[] r)
+        => r.Length >= 14 && r[0] == 0x06 && r[1] == 0x05 && r[2] == 0x24 && r[13] is > 0 and <= 100 ? new(r[13]) : null;
+
     public static IEnumerable<BrandFamily> Families =>
     [
+        new("AJAZZ Evision keyboard", TakesEvision, _ => [new BrandWay("ajazz.evision", WayTransport.Output, EvisionRequest(), EvisionBattery) { TimeoutMs = 1500 }])
+        { Prefix = "ajazz", Kind = _ => DeviceKind.Keyboard, DisplayName = s => s.Product != Ak992Receiver ? "AJAZZ AK966" : string.IsNullOrWhiteSpace(s.Name) ? "AJAZZ AK992" : null },
+        new("AJAZZ NearLink mouse", TakesNearlink, _ => [new BrandWay("ajazz.nearlink", WayTransport.Output, NearlinkRequest(), NearlinkBattery)])
+        { Prefix = "ajazz", Kind = _ => DeviceKind.Mouse, DisplayName = _ => "AJAZZ AJ179 NearLink" },
         new("AJAZZ AHUB mouse", TakesAhub, s => [AhubWay(s)])
         { Prefix = "ajazz", Kind = _ => DeviceKind.Mouse, DisplayName = s => AhubModel(s.Product) },
         new("AJAZZ protocol C mouse", TakesProtocolC, MouseWays)

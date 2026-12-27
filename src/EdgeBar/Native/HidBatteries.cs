@@ -165,6 +165,7 @@ internal sealed class HidBatteries(Dispatcher dispatcher, Action<DeviceSource, I
             watcher.Added += (_, _) => { if (Volatile.Read(ref listed) && generation == Volatile.Read(ref _generation)) { _arrived = true; Wake(); } };
             watcher.Removed += (_, update) =>
             {
+                Identities.TryRemove(update.Id, out var _);
                 if (Hid.Ids(update.Id) is var (vendor, product) and not (0, 0) && !Hid.IsBluetooth(update.Id))
                     Removals[Devices.Hardware(vendor, product)] = Environment.TickCount64;
                 if (Volatile.Read(ref listed) && generation == Volatile.Read(ref _generation)) { _removed = true; Wake(); }
@@ -235,7 +236,7 @@ internal sealed class HidBatteries(Dispatcher dispatcher, Action<DeviceSource, I
         else
         {
             _infos.Clear(); _ignoredBluetooth.Clear(); _logitech.Clear(); _lastRead.Clear(); _slow.Clear(); _current.Clear(); _pending.Clear(); _indices = []; _hardware = new(StringComparer.OrdinalIgnoreCase);
-            _side.Clear(); _sideQueue.Clear(); _silentAt.Clear(); _readGroup.Clear(); _deviceOf.Clear(); _linked.Clear();
+            _side.Clear(); _sideQueue.Clear(); _silentAt.Clear(); _readGroup.Clear(); _deviceOf.Clear(); _away.Clear(); _linked.Clear();
             _listed = false; _scanned = false; _followUps = 0; _logitechAt = _askAt = _listenAt = Never;
             StopListeners();
             lock (_gate)
@@ -299,7 +300,7 @@ internal sealed class HidBatteries(Dispatcher dispatcher, Action<DeviceSource, I
         if (paths.Count == 0 && _infos.Count > 0) throw new IOException("No HID collection was listed.");
         var present = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase);
         if (_infos.Count > 0)
-            foreach (var gone in _infos.Keys.Where(path => !present.Contains(path)).ToList()) _infos.Remove(gone);
+            foreach (var gone in _infos.Keys.Where(path => !present.Contains(path)).ToList()) { _infos.Remove(gone); Identities.TryRemove(gone, out _); }
         if (_ignoredBluetooth.Count > 0) _ignoredBluetooth.IntersectWith(present);
         var infos = new List<HidInfo>(paths.Count);
         foreach (var path in paths)
@@ -458,6 +459,11 @@ internal sealed class HidBatteries(Dispatcher dispatcher, Action<DeviceSource, I
             catch { }
         }
         reading = null;
+        if (resting.Count > 0 && _away.Count > 0)
+        {
+            var away = _away.Keys.Select(key => _deviceOf.GetValueOrDefault(key)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            claimed.UnionWith(infos.Where(info => Rest(info) && DeviceOf(info) is { } device && away.Contains(device)).Select(info => info.Path));
+        }
         HashSet<string> silent = ask ? ListUnread(infos, claimed, unanswered, found) : [];
         void DropShadowed()
         {
@@ -486,7 +492,7 @@ internal sealed class HidBatteries(Dispatcher dispatcher, Action<DeviceSource, I
                 else if (list[i] is { Percent: null, Asleep: true } asleep)
                 {
                     if (_lastRead.TryGetValue(asleep.Key, out var last) && last.Device.Percent > 0) list[i] = last.Device with { Charging = false, Asleep = true };
-                    else list.RemoveAt(i);
+                    else { list.RemoveAt(i); _away[asleep.Key] = asleep.Kind; }
                 }
             }
         }
@@ -497,8 +503,10 @@ internal sealed class HidBatteries(Dispatcher dispatcher, Action<DeviceSource, I
             {
                 if (restingKeys.Contains(device.Key)) continue;
                 _lastRead[device.Key] = (device, 0);
+                _away.Remove(device.Key);
                 if (device is { Hardware: { } hardware, Percent: not null }) _readAs[hardware] = device;
             }
+        foreach (var key in _away.Keys.Where(key => !Present(key)).ToList()) _away.Remove(key);
         foreach (var key in seen) if (!restingKeys.Contains(key)) _silentAt.Remove(key);
         long passAt = Environment.TickCount64;
         foreach (var (key, (device, missed)) in _lastRead.ToList())
@@ -523,21 +531,24 @@ internal sealed class HidBatteries(Dispatcher dispatcher, Action<DeviceSource, I
     }
 
     private readonly Dictionary<string, string> _deviceOf = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DeviceKind> _away = new(StringComparer.Ordinal);
     private static string? DeviceOf(HidInfo info) => DeviceUse.Of(info.Path);
     private HashSet<string> Resting(List<HidInfo> infos, bool atOnce, IReadOnlySet<string>? turnedOn)
     {
         var resting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var through = new Dictionary<string, (bool Read, bool Other)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (device, _) in _lastRead.Values)
+        var through = new Dictionary<string, List<(DeviceKind Kind, bool Answers)>>(StringComparer.OrdinalIgnoreCase);
+        void Through(string of, DeviceKind kind, bool answers)
         {
-            if (!Asked.Contains(device.Source) || !_deviceOf.TryGetValue(device.Key, out var of)) continue;
-            var (read, other) = through.GetValueOrDefault(of);
-            if (DeviceUses.Of(device.Kind) is null) other = true; else if (device.Percent is not null) read = true;
-            through[of] = (read, other);
+            if (!through.TryGetValue(of, out var devices)) through[of] = devices = [];
+            devices.Add((kind, answers));
         }
+        foreach (var (device, _) in _lastRead.Values)
+            if (Asked.Contains(device.Source) && _deviceOf.TryGetValue(device.Key, out var of)) Through(of, device.Kind, device.Percent is not null);
+        foreach (var (key, kind) in _away)
+            if (_deviceOf.TryGetValue(key, out var of)) Through(of, kind, true);
         foreach (var group in infos.GroupBy(DeviceOf))
         {
-            if (group.Key is not { } device || !through.TryGetValue(device, out var known) || !known.Read || known.Other) continue;
+            if (group.Key is not { } device || !through.TryGetValue(device, out var known) || !DeviceUses.Waits(known)) continue;
             var hardware = group.Select(info => Devices.Hardware(info.Vendor, info.Product)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (hardware.Any(DeviceReadSwitches.IsOff)) continue;
             if (atOnce || turnedOn is { Count: > 0 } && hardware.Overlaps(turnedOn)) DeviceUse.Asked(device, InputFrom.Any, "hid");
@@ -1340,10 +1351,10 @@ internal sealed class HidBatteries(Dispatcher dispatcher, Action<DeviceSource, I
         string group = info.Group;
         var replyInfo = _passInfos.FirstOrDefault(other => other.Vendor == info.Vendor && other.Product == info.Product && other.Group == group
             && Dongles.CompxSplitReply(other.UsagePage, other.Usage, other.InputLength));
-        if (replyInfo is null) return [];
+        if (replyInfo is null || !Dongles.CompxSplitDeclared(model, info.FeatureIds, replyInfo.InputIds)) return [];
         if (Family(info, ["compx.split"], _ => SplitAsk(model, info, replyInfo) is { } read ? (read, null) : null) is not { } found) return [];
         claimed.Add(info.Path); claimed.Add(replyInfo.Path);
-        return [Mouse("compx", info, model.Name, found.Read)];
+        return [Mouse("compx", info, model.Name, found.Read, preferredName: found.Read.Model)];
     }
     private static BatteryRead? SplitAsk(Dongles.CompxSplitModel model, HidInfo command, HidInfo reply)
     {
@@ -1352,7 +1363,18 @@ internal sealed class HidBatteries(Dispatcher dispatcher, Action<DeviceSource, I
         void Send(byte code) { if (!writer.SetFeature(Dongles.CompxRequest(code))) throw new IOException("The feature report was refused."); }
         if (model.Online && Hid.Transact<object>([reader], () => Send(0x03), r => Dongles.CompxSplitOnline(r) is { } online ? online : null, 500) is not true)
             return new(null, Asleep: true);
-        return Hid.Transact<object>([reader], () => Send(0x04), r => Dongles.CompxSplitBattery(model, r) is { } read ? read : null, 600) is BatteryRead battery ? battery : null;
+        if (Hid.Transact<object>([reader], () => Send(0x04), r => Dongles.CompxSplitBattery(model, r) is { } read ? read : null, 600) is not BatteryRead battery) return null;
+        if (!model.Shared) return battery;
+        var known = Identities.GetValueOrDefault(command.Path);
+        if (known.Name is null && known.Tries < BrandWay.IdentifyTries && battery.Percent > 0)
+        {
+            string? name = null;
+            try { name = Hid.Transact([reader], () => { if (!writer.SetFeature(Dongles.CompxIdentityRequest())) throw new IOException("The feature report was refused."); }, Dongles.CompxIdentity, 600); }
+            catch (Exception error) when (error is System.ComponentModel.Win32Exception or TimeoutException or IOException) { }
+            known = (name, known.Tries + 1);
+            Identities[command.Path] = known;
+        }
+        return known.Name is { Length: > 0 } named ? battery with { Model = named } : battery;
     }
 
     private static IEnumerable<DeviceBattery> F83(HidInfo info, HashSet<string> claimed)
