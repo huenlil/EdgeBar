@@ -214,11 +214,12 @@ public partial class App : Application
         if (e.Args.Contains("--settings")) OpenSettings();
         else if (Updates.RestartFailed) OpenUpdateSettings();
     }
-    private void AfterDataMove()
+    private async void AfterDataMove()
     {
         if (Exiting) return;
-        if (DataMover.TakeResult() is { Cancelled: false } moved)
+        if (await Task.Run(DataMover.TakeResult) is { Cancelled: false } moved)
         {
+            if (Exiting) return;
             if (moved.Reason is "interrupted" or "location-changed")
             {
                 string current = moved.Part is { } part ? DataHome.Folder(part) : DataHome.Root;
@@ -233,17 +234,8 @@ public partial class App : Application
             _settingsWindow?.ShowDataMoveResult(moved);
             return;
         }
-        if (DataHome.Places.Leftover is not { } leftover) return;
-        _ = Task.Run(() =>
-        {
-            var left = DataMove.DeleteAgain(leftover);
-            Dispatcher.BeginInvoke(() =>
-            {
-                if (DataHome.Places.Leftover != leftover) return;
-                try { DataHome.Save(DataHome.Places with { Leftover = left.Count > 0 ? leftover with { Files = left } : null }); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            });
-        });
+        if (DataHome.Places.Leftover is null) return;
+        _ = Task.Run(DataMove.CleanLeftover);
     }
     internal void Step(Action step)
     {

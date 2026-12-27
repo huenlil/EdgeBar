@@ -1,13 +1,22 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Win32.SafeHandles;
 
 namespace EdgeBar.Core;
 
 public enum DataPart { Agenda, Shelf, Notices, Updates, Themes, Backups }
 
-public sealed record DataLeftoverFile(string Path, string Reason);
+public sealed record DataLeftoverFile(string Path, string Reason)
+{
+    public long? Length { get; init; }
+    public DateTime? Written { get; init; }
+}
 
 public sealed record DataLeftover(string Folder, IReadOnlyList<DataLeftoverFile> Files);
+
+public enum DataMeeting { Same, Inside, Holds }
+public sealed record DataConflict(DataPart? Part, string Folder, DataMeeting How);
 
 public sealed record DataPlaces
 {
@@ -94,7 +103,8 @@ public static class DataHome
         {
             if (!Usable(left.Folder) || left.Files is not { Count: > 0 } files || files.Any(f => f?.Path is not { Length: > 0 }))
                 throw new InvalidDataException(PlaceFile);
-            leftover = new(left.Folder!, files.Select(f => new DataLeftoverFile(f.Path!, f.Reason ?? "")).ToList());
+            string Relative(string at) => Path.IsPathFullyQualified(at) && Within(at, left.Folder!) ? Path.GetRelativePath(left.Folder!, at) : at;
+            leftover = new(left.Folder!, files.Select(f => new DataLeftoverFile(Relative(f.Path!), f.Reason ?? "") { Length = f.Length, Written = f.Written }).ToList());
         }
         if (file.Root is null && file.Parts is not { Count: > 0 } && leftover is null) throw new InvalidDataException(PlaceFile);
         return new DataPlaces { Root = file.Root, Parts = parts, Leftover = leftover };
@@ -109,6 +119,12 @@ public static class DataHome
 
     public static void Save(DataPlaces places)
     {
+        if (places.Leftover is { } recorded)
+        {
+            var used = InUse(recorded.Folder, places);
+            var files = recorded.Files.Where(f => !used(f.Path)).ToList();
+            if (files.Count < recorded.Files.Count) places = places with { Leftover = files.Count > 0 ? recorded with { Files = files } : null };
+        }
         Directory.CreateDirectory(Default);
         string path = PlacePath;
         if (places.Root is null && places.Parts.Count == 0 && places.Leftover is null)
@@ -121,8 +137,10 @@ public static class DataHome
         {
             Root = places.Root,
             Parts = places.Parts.ToDictionary(pair => pair.Key.ToString().ToLowerInvariant(), pair => pair.Value),
-            Leftover = places.Leftover is { } left ? new() { Folder = left.Folder, Files = [.. left.Files.Select(f => new LeftoverFileData { Path = f.Path, Reason = f.Reason })] } : null,
+            Leftover = places.Leftover is { } left ? new() { Folder = left.Folder, Files = [.. left.Files.Select(f => new LeftoverFileData { Path = Written(left.Folder, f), Reason = f.Reason, Length = f.Length, Written = f.Written })] } : null,
         };
+        static string Written(string folder, DataLeftoverFile file) =>
+            file.Length is null && Path.Combine(folder, file.Path) is var full && Within(full, folder) ? full : file.Path;
         string temp = path + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(file, Json));
         File.Move(temp, path, true);
@@ -155,9 +173,73 @@ public static class DataHome
     public static bool Within(string inner, string folder)
     {
         string a = Path.TrimEndingDirectorySeparator(Path.GetFullPath(inner)) + Path.DirectorySeparatorChar;
-        string b = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
+        string b = Path.GetFullPath(folder);
+        if (!Path.EndsInDirectorySeparator(b)) b += Path.DirectorySeparatorChar;
         return a.StartsWith(b, StringComparison.OrdinalIgnoreCase);
     }
+
+    public static string Current(string relative)
+    {
+        string top = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+        foreach (var part in Places.Parts.Keys)
+            if (Names(part).Contains(top, StringComparer.OrdinalIgnoreCase)) return Path.Combine(Folder(part), relative);
+        return Path.Combine(Root, relative);
+    }
+
+    public static Func<string, bool> InUse(string folder, DataPlaces places)
+    {
+        string at = Real(folder), root = Real(places.Root ?? Default), home = Real(Default);
+        var apart = places.Parts.SelectMany(pair => Areas(Real(pair.Value), Names(pair.Key))).ToList();
+        var unused = Areas(root, places.Parts.Keys.SelectMany(Names));
+        var stays = Areas(home, StaysHome);
+        return relative =>
+        {
+            string path = Path.Combine(at, relative);
+            bool In(List<string> areas) => areas.Any(area => Within(path, area));
+            return In(apart) || In(stays) || Within(path, root) && !In(unused);
+        };
+    }
+    private static List<string> Areas(string folder, IEnumerable<string> names) => [.. names.Select(name => Path.Combine(folder, name))];
+
+    public static DataConflict? Conflict(DataPlaces places, DataPart? part, string to)
+    {
+        string root = places.Root ?? Default, target = Real(to);
+        DataConflict? Meets(DataPart? with, string folder, string mine, string theirs) =>
+            Same(mine, theirs) ? new(with, folder, DataMeeting.Same) : Within(mine, theirs) ? new(with, folder, DataMeeting.Inside)
+            : Within(theirs, mine) ? new(with, folder, DataMeeting.Holds) : null;
+        if (part is not { } moving)
+            return Meets(null, root, target, Real(root)) ?? places.Parts.Select(pair => Meets(pair.Key, pair.Value, target, Real(pair.Value))).FirstOrDefault(met => met is not null);
+
+        bool follows = !places.Parts.TryGetValue(moving, out var own);
+        if (own is not null && Same(target, Real(own))) return new(moving, own, DataMeeting.Same);
+        if ((follows || !Same(target, Real(root))) && Meets(null, root, target, Real(root)) is { } inRoot) return inRoot;
+        foreach (var (other, folder) in places.Parts)
+            foreach (string theirs in Areas(Real(folder), Names(other)))
+                foreach (string mine in Areas(target, Names(moving)))
+                    if (Meets(other, folder, mine, theirs) is { } met) return met;
+        return null;
+    }
+
+    private static string Real(string path)
+    {
+        path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        for (string? at = path; !string.IsNullOrEmpty(at); at = Path.GetDirectoryName(at))
+        {
+            using var folder = CreateFileW(at, 0, FileShare.ReadWrite | FileShare.Delete, IntPtr.Zero, FileMode.Open, 0x02000000, IntPtr.Zero);
+            if (folder.IsInvalid) continue;
+            var name = new char[32768];
+            uint length = GetFinalPathNameByHandleW(folder, name, (uint)name.Length, 0);
+            if (length == 0 || length >= name.Length) continue;
+            string real = new(name, 0, (int)length);
+            real = real.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase) ? @"\\" + real[8..] : real.StartsWith(@"\\?\", StringComparison.Ordinal) ? real[4..] : real;
+            return Path.Combine(real, path[at.Length..].TrimStart(Path.DirectorySeparatorChar));
+        }
+        return path;
+    }
+    [DllImport("kernel32", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(string name, uint access, FileShare share, IntPtr security, FileMode mode, uint flags, IntPtr template);
+    [DllImport("kernel32", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern uint GetFinalPathNameByHandleW(SafeFileHandle file, [Out] char[] path, uint length, uint flags);
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
@@ -176,5 +258,7 @@ public static class DataHome
     {
         [JsonPropertyName("path")] public string? Path { get; set; }
         [JsonPropertyName("reason")] public string? Reason { get; set; }
+        [JsonPropertyName("length")] public long? Length { get; set; }
+        [JsonPropertyName("written")] public DateTime? Written { get; set; }
     }
 }

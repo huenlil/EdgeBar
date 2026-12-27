@@ -235,24 +235,24 @@ public sealed partial class SettingsWindow
 
     private static DataCheck Overlap(DataPart? part, string from, string to)
     {
-        var folders = new List<(string Folder, string Name)>();
-        if (part is null)
+        if (!DataHome.Same(from, to) && DataHome.Conflict(DataHome.Places, part, to) is { } met)
         {
-            folders.Add((from, Loc.S("settingsdata.the_current_data_folder")));
-            foreach (var (apart, folder) in DataHome.Places.Parts) folders.Add((folder, Loc.T($"“{PartName(apart)}”单独设置的位置", $"the folder the {PartName(apart).ToLowerInvariant()} are kept in")));
+            string name = met.Part is not { } other ? part is null ? Loc.S("settingsdata.the_current_data_folder") : Loc.S("settingsdata.the_data_folder")
+                : other == part ? Loc.S("settingsdata.this_part_current_folder")
+                : Loc.S("settingsdata.part_own_folder", PartName(other));
+            return new(false, met.How switch
+            {
+                DataMeeting.Same => Loc.S("settingsdata.the_new_place_is", name),
+                DataMeeting.Inside => Loc.S("settingsdata.the_new_place_is_inside", name),
+                _ => Loc.S("settingsdata.the_new_place_holds", name),
+            });
         }
-        else if (!DataHome.Same(to, DataHome.Root)) folders.Add((DataHome.Root, Loc.S("settingsdata.the_data_folder")));
-        foreach (var (folder, name) in folders)
-        {
-            if (DataHome.Same(folder, from) && DataHome.Same(to, from)) continue;
-            if (DataHome.Same(to, folder)) return new(false, Loc.S("settingsdata.the_new_place_is", name));
-            if (DataHome.Within(to, folder)) return new(false, Loc.S("settingsdata.the_new_place_is_inside", name));
-            if (DataHome.Within(folder, to)) return new(false, Loc.S("settingsdata.the_new_place_holds", name));
-        }
+        bool apart = DataHome.Places.Parts.Count > 0;
         return new(true, part is null
-            ? DataHome.Places.Parts.Count > 0 ? Loc.S("settingsdata.neither_inside_the_current_data_folder_2")
+            ? apart ? Loc.S("settingsdata.neither_inside_the_current_data_folder_2")
                 : Loc.S("settingsdata.neither_inside_the_current_data_folder")
-            : Loc.S("settingsdata.neither_inside_the_data_folder_nor"));
+            : apart ? Loc.S("settingsdata.no_overlap_with_parts")
+                : Loc.S("settingsdata.neither_inside_the_data_folder_nor"));
     }
 
     private static DataCheck Writable(string to)
@@ -431,9 +431,10 @@ public sealed partial class SettingsWindow
         shell.Window.Content = SyncDialogFrame(title, body, shell.Window.Close);
     }
 
-    private void StartDataMove(Window dialog, DataMoveRequest request)
+    private async void StartDataMove(Window dialog, DataMoveRequest request)
     {
-        if (!DataMover.Start(request))
+        dialog.IsEnabled = false;
+        if (!await Task.Run(() => DataMover.Start(request)))
         {
             dialog.Close();
             SaveStatus(Loc.S("settingsdata.the_move_could_not_start_the"), true);
@@ -465,6 +466,7 @@ public sealed partial class SettingsWindow
             DataMove.Missing => Loc.S("settingsdata.the_new_place_cannot_be_found"),
             DataMove.Mismatch => Loc.S("settingsdata.a_copy_does_not_match_its", file),
             DataMove.Exists => Loc.S("settingsdata.the_new_place_already_has_a", file),
+            "overlap" => Loc.S("settingsdata.the_new_place_overlaps", file),
             "busy" => Loc.S("settingsdata.edgebar_did_not_close_within_60"),
             "source-unavailable" => Loc.S("settingsdata.cannot_read_the_original_folder_check", file),
             _ => result.Detail.Length > 0 ? result.Detail : Loc.S("settingsdata.something_unexpected_went_wrong"),
@@ -505,6 +507,8 @@ public sealed partial class SettingsWindow
         DataMove.InUse => Loc.S("settingsdata.in_use_by_another_program"),
         DataMove.Denied => Loc.S("settingsdata.access_denied"),
         DataMove.Missing => Loc.S("settingsdata.not_found"),
+        DataMove.NotCopied => Loc.S("settingsdata.not_in_new_place"),
+        DataMove.Changed => Loc.S("settingsdata.differs_from_new_place"),
         _ => Loc.S("settingsdata.could_not_be_deleted"),
     };
 
@@ -535,7 +539,9 @@ public sealed partial class SettingsWindow
             var more = TextLine(Loc.S("settingsdata.more", leftover.Files.Count - 8), 12, TextSecondary); more.Margin = new Thickness(0, 6, 0, 0); list.Children.Add(more);
         }
         body.Children.Add(list);
-        var note = TextLine(Loc.S("settingsdata.these_files_are_no_longer_used"), 12, TextSecondary);
+        var note = TextLine(leftover.Files.Any(file => file.Length is null)
+            ? Loc.S("settingsdata.leftover_unverified_note")
+            : Loc.S("settingsdata.these_files_are_no_longer_used"), 12, TextSecondary);
         note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 12, 0, 0); body.Children.Add(note);
         var status = TextLine("", 12, _palette.Negative); status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 8, 0, 0); status.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
@@ -558,12 +564,9 @@ public sealed partial class SettingsWindow
 
     private async Task<int> DeleteLeftoverAsync(Action? done)
     {
-        if (DataHome.Places.Leftover is not { } leftover) return 0;
-        var left = await Task.Run(() => DataMove.DeleteAgain(leftover));
-        try { DataHome.Save(DataHome.Places with { Leftover = left.Count > 0 ? leftover with { Files = left } : null }); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        int left = await Task.Run(DataMove.CleanLeftover);
         if (_page == 7) ShowPage(7);
         done?.Invoke();
-        return left.Count;
+        return left;
     }
 }
