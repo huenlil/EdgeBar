@@ -81,6 +81,28 @@ static class BrandsZhuaudioGravaStarTests
             && BrandFamilies.Find(rx916) is { Family.Brand: "Bytech 916 receiver" }
             && BrandFamilies.Find(rx916 with { Vendor = 0x258A, Product = 0x0233 }) is not { Family.Brand: "Bytech 916 receiver" }
             && BrandFamilies.Find(Shape(0x391D, 0x200B, 0xFF60, 0x61, 64, 64, [0x09])) is { Family.Brand: "Bytech keyboard" });
+
+        var hi87 = Shape(0x258A, 0x02D7, 0xFF60, 0x61, 64, 64, [0x09]);
+        var hi87Req = Bytech916.OutputRequest(0x09);
+        var hi87Live = Hex("09 87 00 00 01 00 02 12 00", 64); hi87Live[63] = 0x5A;
+        var hi87Chg = Hex("09 87 00 00 01 00 02 50 10", 64); hi87Chg[63] = 0x0C;
+        var hi87BadCsum = (byte[])hi87Live.Clone(); hi87BadCsum[63] = 0x5B;
+        var hi87Over = Hex("09 87 00 00 01 00 02 65 00", 64); hi87Over[63] = Bytech916.OutputChecksum(hi87Over);
+        check("Bytech 916 64B output keyboards (LEOBOG Hi87 Pro): request checksum, live/charging reply, invalid guards and collection matching",
+            hi87Req.Length == 64 && hi87Req[..7].SequenceEqual(Hex("09 87 00 00 01 00 02")) && hi87Req[63] == 0x6C
+            && Bytech916.OutputBattery(0x09, hi87Live) == new BatteryRead(18)
+            && Bytech916.OutputBattery(0x09, hi87Chg) == new BatteryRead(80, true)
+            && Bytech916.OutputBattery(0x09, hi87BadCsum) is null
+            && Bytech916.OutputBattery(0x06, hi87Live) is null
+            && Bytech916.OutputBattery(0x09, hi87Req) is null
+            && Bytech916.OutputBattery(0x09, hi87Over) is null
+            && BrandFamilies.Find(hi87) is { Family.Brand: "Bytech 916 output keyboard" } h87
+            && h87.Ways.Select(w => w.Name).SequenceEqual(["bytech916.output"])
+            && h87.Family.DisplayName(hi87) == "LEOBOG Hi87 Pro"
+            && h87.Family.Kind(hi87) == DeviceKind.Keyboard
+            && Brand(hi87 with { UsagePage = 0xFF00 }) != "Bytech 916 output keyboard"
+            && BrandFamilies.Find(hi87 with { OutputIds = new HashSet<byte> { 0x06 } }) is null
+            && Brand(hi87 with { Product = 0x02D8 }) != "Bytech 916 output keyboard");
     }
 
     private sealed class Receiver8K(string key, byte reportId, byte[] reply, bool? linked = null, bool ack = true, byte[]? uuid = null) : IHidExchange
